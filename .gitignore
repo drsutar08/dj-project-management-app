@@ -3,3 +3,9 @@ node_modules/
 dist/
 *.apk
 *.aab
+
+# Android signing key - never commit; keep a safe copy
+credentials/
+credentials.json
+*.jks
+*.keystore

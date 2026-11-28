@@ -8,6 +8,7 @@ import {
 } from '../components/ui';
 import { confirmationText, dutyText, openWhatsApp, reminderText } from '../share';
 import { paymentList } from '../bill';
+import { useRole } from '../teamSync';
 import { LedRow, MoveRow } from '../components/rows';
 import { useStore, useSorted } from '../store';
 import { useTheme, shadow } from '../theme';
@@ -125,6 +126,7 @@ export default function BookingDetailScreen({ navigation, route }) {
 
   const payList = paymentList(p);
   const docs = p.docs || [];
+  const role = useRole();
   const addDoc = async (fromCamera) => {
     setDocBusy(true);
     try {
@@ -355,12 +357,19 @@ export default function BookingDetailScreen({ navigation, route }) {
             {docs.map((d) => (
               <Pressable
                 key={d.id}
-                onPress={() => setViewDoc(d)}
+                onPress={() => (d.uri ? setViewDoc(d) : toast('This document is on the other phone.'))}
                 accessibilityRole="button"
                 accessibilityLabel={'Open ' + d.type}
                 style={({ pressed }) => ({ width: 100, gap: 4, opacity: pressed ? 0.8 : 1 })}
               >
-                <Image source={{ uri: d.uri }} style={{ width: 100, height: 100, borderRadius: 14, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line }} resizeMode="cover" />
+                {d.uri ? (
+                  <Image source={{ uri: d.uri }} style={{ width: 100, height: 100, borderRadius: 14, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line }} resizeMode="cover" />
+                ) : (
+                  <View style={{ width: 100, height: 100, borderRadius: 14, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6 }}>
+                    <Icon name="phone-portrait-outline" size={22} color={c.muted} />
+                    <T muted size={11} style={{ textAlign: 'center' }}>On other phone</T>
+                  </View>
+                )}
                 <T size={12} weight="700" numberOfLines={1}>{d.type}</T>
                 <T muted size={11} numberOfLines={1}>{dmy(d.date)}</T>
               </Pressable>
@@ -412,6 +421,7 @@ export default function BookingDetailScreen({ navigation, route }) {
         ) : null}
       </View>
 
+      {role === 'manager' ? null : (
       <View style={{ gap: 12 }}>
         <H2>Profit & loss</H2>
         <Card style={{ gap: 8 }}>
@@ -423,6 +433,7 @@ export default function BookingDetailScreen({ navigation, route }) {
           {!pl.cost ? <T muted size={12.5}>Add staff wages and expenses like diesel, transport and food to see the real profit.</T> : null}
         </Card>
       </View>
+      )}
 
       <View style={{ gap: 10 }}>
         {p.status === 'final' ? (

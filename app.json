@@ -14,12 +14,40 @@
       "package": "com.regalmusic.manager",
       "adaptiveIcon": {
         "backgroundColor": "#1c1325"
-      }
+      },
+      "versionCode": 1,
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.VIBRATE",
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "plugins": [
       "expo-asset",
       "expo-font",
-      "expo-notifications"
-    ]
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Choose a photo for your signature, booking documents or expense bills.",
+          "cameraPermission": "Take photos of booking documents and expense bills."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Unlock the app with Face ID."
+        }
+      ]
+    ],
+    "owner": "drsutar08",
+    "extra": {
+      "eas": {
+        "projectId": "91ebbf9e-5e66-47b5-bcb0-d85afbf73dad"
+      }
+    }
   }
 }

@@ -6,6 +6,7 @@ import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
 import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, withUnit } from '../utils';
 import { useTheme } from '../theme';
+import { useRole } from '../teamSync';
 
 const CUSTOMER_FIELDS = ['customerName', 'age', 'fatherName', 'address', 'mobile', 'aadhaar', 'pan'];
 
@@ -20,6 +21,7 @@ function freeShift(projects, date, exceptId, current) {
 
 export default function BookingFormScreen({ navigation, route }) {
   const c = useTheme();
+  const role = useRole();
   const { projects, settings, saveProject, deleteProject, ledger } = useStore();
   const customers = customersOf(projects, ledger);
   const existing = route.params?.id ? projects.find((p) => p.id === route.params.id) : null;
@@ -213,7 +215,7 @@ export default function BookingFormScreen({ navigation, route }) {
       <Field label="Notes" value={p.notes} onChangeText={set('notes')} multiline />
 
       <Btn title={existing ? 'Save changes' : 'Save booking'} onPress={onSave} />
-      {existing ? (
+      {existing && role !== 'manager' ? (
         <ConfirmBtn
           title="Delete booking"
           confirmTitle="Tap again to delete"

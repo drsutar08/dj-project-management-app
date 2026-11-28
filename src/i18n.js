@@ -137,6 +137,11 @@ const OR = {
   'Google Sheet': 'ଗୁଗଲ୍ ସିଟ୍', 'Connect a Google Sheet': 'ଗୁଗଲ୍ ସିଟ୍ ଯୋଡନ୍ତୁ', 'Sync now': 'ଏବେ ସିଙ୍କ୍ କରନ୍ତୁ', Disconnect: 'ବିଚ୍ଛିନ୍ନ କରନ୍ତୁ',
   'Copy script': 'ସ୍କ୍ରିପ୍ଟ କପି କରନ୍ତୁ', 'Connect and sync': 'ଯୋଡି ସିଙ୍କ୍ କରନ୍ତୁ', 'Web app URL': 'ୱେବ୍ ଆପ୍ ଲିଙ୍କ୍', 'Google Sheet updated': 'ଗୁଗଲ୍ ସିଟ୍ ଅପଡେଟ୍ ହେଲା',
 
+  'Two phones': 'ଦୁଇଟି ଫୋନ୍', 'Share with a second phone': 'ଦ୍ୱିତୀୟ ଫୋନ୍ ସହ ସେୟାର୍ କରନ୍ତୁ', 'Join a business with a code': 'କୋଡ୍ ଦେଇ ବ୍ୟବସାୟରେ ଯୋଗ ଦିଅନ୍ତୁ',
+  'Join code from the owner': 'ମାଲିକଙ୍କ ଜଏନ୍ କୋଡ୍', Join: 'ଯୋଗ ଦିଅନ୍ତୁ', 'Join and replace': 'ଯୋଗ ଦେଇ ବଦଳାନ୍ତୁ', 'Copy code': 'କୋଡ୍ କପି କରନ୍ତୁ', 'Send code': 'କୋଡ୍ ପଠାନ୍ତୁ',
+  'Stop sharing': 'ସେୟାର୍ ବନ୍ଦ କରନ୍ତୁ', 'Add the manager’s phone': 'ମ୍ୟାନେଜରଙ୍କ ଫୋନ୍ ଯୋଡନ୍ତୁ', 'Leave and clear this phone': 'ଛାଡି ଏହି ଫୋନ୍ ଖାଲି କରନ୍ତୁ',
+  'Owner only': 'କେବଳ ମାଲିକ', 'On other phone': 'ଅନ୍ୟ ଫୋନ୍‌ରେ', 'Free and booked dates': 'ଖାଲି ଓ ବୁକ୍ ତାରିଖ', 'Phones in step': 'ଫୋନ୍ ମେଳ ଖାଉଛି', 'Already up to date': 'ପୂର୍ବରୁ ଅପଡେଟ୍ ଅଛି',
+
   // Common messages
   'Booking saved': 'ବୁକିଂ ସେଭ୍ ହେଲା', 'Booking updated': 'ବୁକିଂ ଅପଡେଟ୍ ହେଲା', 'Payment recorded': 'ପେମେଣ୍ଟ ଲେଖାଗଲା', 'Expense added': 'ଖର୍ଚ୍ଚ ଯୋଡାଗଲା',
   'Expense removed': 'ଖର୍ଚ୍ଚ ହଟାଗଲା', 'Staff assigned': 'କର୍ମଚାରୀ ଦିଆଗଲା', 'Checklist saved': 'ଚେକ୍‌ଲିଷ୍ଟ ସେଭ୍ ହେଲା', 'Business details saved': 'ବ୍ୟବସାୟ ବିବରଣୀ ସେଭ୍ ହେଲା',

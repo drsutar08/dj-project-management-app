@@ -128,7 +128,8 @@ export function SheetAutoSync() {
   const { settings, saveSettings } = store;
   const timer = useRef(null);
   const busy = useRef(false);
-  const on = settings.sheetOn && isSheetUrl(settings.sheetUrl) && settings.sheetSecret;
+  // The owner's phone keeps the report tabs up to date; a manager phone only exchanges changes.
+  const on = settings.sheetOn && settings.role !== 'manager' && isSheetUrl(settings.sheetUrl) && settings.sheetSecret;
   // A fingerprint of the data, worked out only when the data changes. Photos are left out (big,
   // and not sent anyway), and so is the sync status itself, so recording a sync doesn't start another.
   const key = useMemo(() => {

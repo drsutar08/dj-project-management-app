@@ -4,8 +4,10 @@ import { Screen, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, 
 import { useStore } from '../store';
 import { PAYTYPES } from '../defaults';
 import { n, today } from '../utils';
+import { useRole } from '../teamSync';
 
 export default function StaffFormScreen({ navigation, route }) {
+  const role = useRole();
   const { employees, settings, saveEmployee, deleteEmployee } = useStore();
   const existing = route.params?.id ? employees.find((e) => e.id === route.params.id) : null;
   const [e, setE] = useState(
@@ -49,7 +51,7 @@ export default function StaffFormScreen({ navigation, route }) {
       <Field label="Notes" value={e.notes} onChangeText={set('notes')} multiline />
 
       <Btn title={existing ? 'Save changes' : 'Add staff'} onPress={onSave} />
-      {existing ? (
+      {existing && role !== 'manager' ? (
         <ConfirmBtn
           title="Remove staff member"
           confirmTitle="Tap again to remove"

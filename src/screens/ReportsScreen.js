@@ -5,6 +5,7 @@ import { useStore, useSorted } from '../store';
 import { useTheme, shadow } from '../theme';
 import { MON, addDays, daysInMonth, dmy, dparts, inr, periodPL, signed, today } from '../utils';
 import { exportPeriod } from '../exportXlsx';
+import { useRole } from '../teamSync';
 import { Btn } from '../components/ui';
 
 const MONTHS_FULL = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -73,6 +74,12 @@ function ProfitBars({ data, onPick, axisEvery }) {
 }
 
 export default function ReportsScreen({ navigation }) {
+  const role = useRole();
+  if (role === 'manager') return <Screen><Empty title="Owner only" text="Profit & loss is shown on the owner’s phone." /></Screen>;
+  return <Reports navigation={navigation} />;
+}
+
+function Reports({ navigation }) {
   const c = useTheme();
   const store = useStore();
   const { expenses } = useSorted();

@@ -4,6 +4,7 @@ import { Screen, Field, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, toast } fro
 import { useStore } from '../store';
 import { ITEM_KINDS, ITEM_PRESETS, SPEC_FIELDS, UNITS, specKeysFor } from '../defaults';
 import { n, today } from '../utils';
+import { useRole } from '../teamSync';
 
 // Text fields side by side in pairs, choice fields on their own row.
 function SpecFields({ keys, specs, onChange }) {
@@ -38,6 +39,7 @@ function SpecFields({ keys, specs, onChange }) {
 }
 
 export default function ItemFormScreen({ navigation, route }) {
+  const role = useRole();
   const { items, settings, saveItem, deleteItem, addMove } = useStore();
   const existing = route.params?.id ? items.find((x) => x.id === route.params.id) : null;
   const cats0 = settings.invCategories || [];
@@ -133,7 +135,7 @@ export default function ItemFormScreen({ navigation, route }) {
       <Field label="Notes" value={f.notes} onChangeText={set('notes')} multiline placeholder="Where it is kept, supplier, warranty…" />
 
       <Btn title={existing ? 'Save changes' : 'Add item'} onPress={onSave} />
-      {existing ? (
+      {existing && role !== 'manager' ? (
         <ConfirmBtn
           title="Delete item"
           confirmTitle="Tap again — history is deleted too"

@@ -12,6 +12,7 @@ import { isUpiId } from '../upi';
 import { LANGS } from '../i18n';
 import BackupCard from '../components/BackupCard';
 import SheetCard from '../components/SheetCard';
+import TeamCard from '../components/TeamCard';
 import { askPermission, DEFAULT_REMIND_AT, notificationsSupported } from '../reminders';
 
 const REMIND_TIMES = [['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM'], ['20:00', '8 PM'], ['21:00', '9 PM']];
@@ -285,6 +286,7 @@ function SignatureCard() {
 export default function SettingsScreen({ navigation }) {
   const { settings, saveSettings, projects } = useStore();
   const c = useTheme();
+  const manager = settings.role === 'manager';
   const [f, setF] = useState({
     ...settings,
     services: settings.services.join('\n'),
@@ -327,6 +329,9 @@ export default function SettingsScreen({ navigation }) {
         <T muted size={12}>Screens, buttons and messages change language. Bills and receipts stay in English, with your own rules as written.</T>
       </Card>
 
+      {manager ? <TeamCard /> : null}
+
+      {manager ? null : (
       <Card style={{ gap: 14 }}>
         <Field label="Business name" value={f.name} onChangeText={set('name')} />
         <Field label="Tagline" value={f.tagline} onChangeText={set('tagline')} />
@@ -361,18 +366,22 @@ export default function SettingsScreen({ navigation }) {
         <Field label="Rules printed on the bill (one per line)" value={f.rules} onChangeText={set('rules')} multiline />
         <Btn title="Save business details" onPress={onSave} />
       </Card>
+      )}
 
       <RemindersCard />
 
       <PrivacyCard />
 
-      <ReceiptColorCard />
-
-      <SignatureCard />
-
-      <BackupCard />
-
-      <SheetCard />
+      {/* Owner-only: receipt design, signature, backup/restore and the Google Sheet set-up. */}
+      {manager ? null : (
+        <>
+          <ReceiptColorCard />
+          <SignatureCard />
+          <BackupCard />
+          <SheetCard />
+          <TeamCard />
+        </>
+      )}
     </Screen>
   );
 }

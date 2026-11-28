@@ -9,6 +9,7 @@ const Ctx = createContext(null);
 
 export function StoreProvider({ children }) {
   const [state, setState] = useState(null);
+  const setRaw = setState;
   const saveTimer = useRef(null);
 
   useEffect(() => {
@@ -25,11 +26,12 @@ export function StoreProvider({ children }) {
             items: d.items || [],
             moves: d.moves || [],
             expenses: d.expenses || [],
+            sync: d.sync || { dirty: {}, tomb: {} },
           });
           return;
         }
       } catch (e) {}
-      setState({ settings: { ...DEFAULT_SETTINGS }, items: [], moves: [], expenses: [], ...SEED });
+      setState({ settings: { ...DEFAULT_SETTINGS }, items: [], moves: [], expenses: [], sync: { dirty: {}, tomb: {} }, ...SEED });
     })();
   }, []);
 
@@ -49,6 +51,8 @@ export function StoreProvider({ children }) {
   }, [state]);
 
   const api = useMemo(() => {
+    // Every change made on this phone goes through here, so it can be sent to the other phone.
+    const setState = (fn) => setRaw((s) => track(s, typeof fn === 'function' ? fn(s) : fn));
     const upsert = (key) => (item) => {
       const id = item.id || uid();
       setState((s) => {
@@ -96,7 +100,7 @@ export function StoreProvider({ children }) {
       exportState: () => state,
       // Replace all data (used by restore). Keeps this phone's app lock, so a backup can't lock you out.
       replaceAll: (d) =>
-        setState((s) => ({
+        setRaw((s) => markAll({
           settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), lockPin: s.settings.lockPin || '', lockBio: !!s.settings.lockBio },
           employees: d.employees || [],
           ledger: d.ledger || [],
@@ -104,21 +108,35 @@ export function StoreProvider({ children }) {
           items: d.items || [],
           moves: d.moves || [],
           expenses: d.expenses || [],
+          sync: s.sync,
         })),
       importData: (json) => {
         const d = JSON.parse(json);
         if (!d || !Array.isArray(d.projects) || !Array.isArray(d.employees) || !Array.isArray(d.ledger))
           throw new Error('This is not a backup from this app.');
-        setState({
-          settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) },
+        setRaw((s) => markAll({
+          settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), lockPin: s.settings.lockPin || '', lockBio: !!s.settings.lockBio },
           employees: d.employees,
           ledger: d.ledger,
           projects: d.projects,
           items: d.items || [],
           moves: d.moves || [],
           expenses: d.expenses || [],
-        });
+          sync: s.sync,
+        }));
       },
+      // ---- Two-phone sync ----
+      // Mark every record as "to send" (first time this phone shares its data).
+      markAllForSync: () => setRaw((s) => markAll(s)),
+      // Apply changes that came from the other phone. Does not mark them "to send" again.
+      applyRemote: (changes, sent, serverNow) => setRaw((s) => applyRemoteChanges(s, changes, sent, serverNow)),
+      // Joining a business: start this phone empty, keep its own lock, theme and language.
+      resetForJoin: (localSettings) =>
+        setRaw((s) => ({
+          settings: { ...DEFAULT_SETTINGS, ...localSettings, lockPin: s.settings.lockPin || '', lockBio: !!s.settings.lockBio, theme: s.settings.theme, lang: s.settings.lang },
+          employees: [], ledger: [], projects: [], items: [], moves: [], expenses: [],
+          sync: { dirty: {}, tomb: {} },
+        })),
     };
   }, [state]);
 
@@ -128,6 +146,107 @@ export function StoreProvider({ children }) {
 
 export function useStore() {
   return useContext(Ctx);
+}
+
+// ---------- Two-phone sync bookkeeping ----------
+// Records are shared between phones. Each changed record gets "u" (time of the change) and is
+// marked dirty ("to send"); a deleted one leaves a tombstone so the other phone deletes it too.
+export const KINDS = ['projects', 'employees', 'ledger', 'expenses', 'items', 'moves'];
+// Settings that belong to this phone only and are never shared.
+export const LOCAL_SETTINGS = ['lockPin', 'lockBio', 'theme', 'lang', 'remindersOn', 'remindAt', 'remindBalance', 'lastBackupAt',
+  'sheetUrl', 'sheetSecret', 'sheetOn', 'sheetLastAt', 'sheetError', 'teamOn', 'teamCursor', 'teamLastAt', 'teamError', 'role', 'deviceId',
+  'signature', 'settingsU'];
+export const sharedSettings = (st) => {
+  const out = {};
+  Object.keys(st || {}).forEach((k) => { if (!LOCAL_SETTINGS.includes(k)) out[k] = st[k]; });
+  return out;
+};
+
+export function track(prev, next) {
+  if (!prev || next === prev) return next;
+  const now = Date.now();
+  const sync = { dirty: { ...((prev.sync && prev.sync.dirty) || {}) }, tomb: { ...((prev.sync && prev.sync.tomb) || {}) } };
+  const out = { ...next };
+  KINDS.forEach((k) => {
+    if (next[k] === prev[k]) return;
+    const before = new Map((prev[k] || []).map((x) => [x.id, x]));
+    const ids = new Set();
+    out[k] = (next[k] || []).map((x) => {
+      ids.add(x.id);
+      if (before.get(x.id) === x) return x;
+      const key = k + ':' + x.id;
+      sync.dirty[key] = true;
+      delete sync.tomb[key];
+      return { ...x, u: now };
+    });
+    before.forEach((_, id) => { if (!ids.has(id)) { sync.tomb[k + ':' + id] = now; sync.dirty[k + ':' + id] = true; } });
+  });
+  if (next.settings !== prev.settings && JSON.stringify(sharedSettings(next.settings)) !== JSON.stringify(sharedSettings(prev.settings))) {
+    out.settings = { ...next.settings, settingsU: now };
+    sync.dirty['settings:main'] = true;
+  }
+  out.sync = sync;
+  return out;
+}
+
+export function markAll(s) {
+  const now = Date.now();
+  const dirty = {};
+  const out = { ...s };
+  KINDS.forEach((k) => { out[k] = (s[k] || []).map((x) => { dirty[k + ':' + x.id] = true; return x.u ? x : { ...x, u: now }; }); });
+  dirty['settings:main'] = true;
+  out.settings = { ...s.settings, settingsU: s.settings.settingsU || now };
+  out.sync = { dirty, tomb: { ...((s.sync && s.sync.tomb) || {}) } };
+  return out;
+}
+
+// Pictures stay on the phone that took them; keep this phone's copy when a newer record arrives.
+function keepLocalPictures(remote, local) {
+  if (!local) return remote;
+  const merge = (rl, ll) => (rl || []).map((d) => { const mine = (ll || []).find((x) => x.id === d.id); return mine && mine.uri ? { ...d, uri: mine.uri } : d; });
+  const r = { ...remote };
+  if (remote.docs) r.docs = merge(remote.docs, local.docs);
+  if (remote.photos) r.photos = merge(remote.photos, local.photos);
+  return r;
+}
+
+export function applyRemoteChanges(s, changes, sent, serverNow) {
+  const out = { ...s, sync: { dirty: { ...s.sync.dirty }, tomb: { ...s.sync.tomb } } };
+  (changes || []).forEach((ch) => {
+    const [kind, ...rest] = String(ch.key).split(':');
+    const id = rest.join(':');
+    if (kind === 'settings') {
+      if (ch.data && Number(ch.u) > Number(s.settings.settingsU || 0)) {
+        const mine = {};
+        LOCAL_SETTINGS.forEach((k) => { if (k in out.settings) mine[k] = out.settings[k]; });
+        out.settings = { ...out.settings, ...ch.data, ...mine, settingsU: Number(ch.u) };
+      }
+      return;
+    }
+    if (!KINDS.includes(kind)) return;
+    const list = out[kind];
+    const local = list.find((x) => x.id === id);
+    const localU = Math.max(Number((local && local.u) || 0), Number(out.sync.tomb[ch.key] || 0));
+    if (Number(ch.u) <= localU) return; // this phone has the same or a newer version
+    if (ch.deleted) {
+      out[kind] = list.filter((x) => x.id !== id);
+      out.sync.tomb[ch.key] = Number(ch.u);
+    } else if (ch.data) {
+      const rec = keepLocalPictures({ ...ch.data, id, u: Number(ch.u) }, local);
+      out[kind] = local ? list.map((x) => (x.id === id ? rec : x)) : [...list, rec];
+      delete out.sync.tomb[ch.key];
+    }
+    delete out.sync.dirty[ch.key];
+  });
+  // What was sent is no longer "to send", unless it changed again while sending.
+  Object.entries(sent || {}).forEach(([key, u]) => {
+    const [kind, ...rest] = key.split(':');
+    const id = rest.join(':');
+    const cur = kind === 'settings' ? out.settings.settingsU : ((out[kind] || []).find((x) => x.id === id) || {}).u || out.sync.tomb[key];
+    if (Number(cur || 0) <= Number(u)) delete out.sync.dirty[key];
+  });
+  out.settings = { ...out.settings, teamCursor: serverNow, teamLastAt: new Date().toISOString(), teamError: '' };
+  return out;
 }
 
 // in: bought / added · out: used up, sold, lost · repair: sent for repair · fixed: back from repair

@@ -2,6 +2,7 @@ import React, { useLayoutEffect } from 'react';
 import { View, Pressable } from 'react-native';
 import { Screen, T, H2, List, Empty, Row, Tile, Icon, WhatsAppBtn } from '../components/ui';
 import { dueList } from '../reminders';
+import { useRole } from '../teamSync';
 import { useSaveBackup } from '../components/BackupCard';
 import { BACKUP_EVERY_DAYS, daysSince } from '../backup';
 import { openWhatsApp, reminderText } from '../share';
@@ -109,6 +110,7 @@ export default function HomeScreen({ navigation }) {
   const open = (p) => navigation.navigate('Booking', { id: p.id });
   const low = items.filter(isLow);
   const due = dueList(projects, ledger, td);
+  const role = useRole();
   const [saveBackupNow, backingUp] = useSaveBackup();
   const backupDays = daysSince(settings.lastBackupAt);
   const needBackup = (projects.length || employees.length) && (backupDays == null || backupDays >= BACKUP_EVERY_DAYS);
@@ -128,7 +130,7 @@ export default function HomeScreen({ navigation }) {
         />
       ) : null}
 
-      {needBackup ? (
+      {needBackup && role !== 'manager' ? (
         <View style={{ backgroundColor: c.warnBg, borderRadius: 20, padding: 14, gap: 10 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
             <Icon name="cloud-upload-outline" size={24} color={c.warn} />
@@ -191,13 +193,17 @@ export default function HomeScreen({ navigation }) {
             badge={toBill.length ? 'DUE' : ''}
             onPress={() => navigation.navigate('Bills')}
           />
-          <ActionTile
-            color={c.tiles.violet}
-            icon="trending-up"
-            title="Profit & loss"
-            sub={MON[mm - 1] + ': ' + (monthPL.profit < 0 ? 'loss ' : 'profit ') + signed(monthPL.profit).replace(/^[+−]/, '')}
-            onPress={() => navigation.navigate('Reports')}
-          />
+          {role === 'manager' ? (
+            <ActionTile color={c.tiles.violet} icon="calendar-number" title="Calendar" sub="Free and booked dates" onPress={() => navigation.navigate('Calendar')} />
+          ) : (
+            <ActionTile
+              color={c.tiles.violet}
+              icon="trending-up"
+              title="Profit & loss"
+              sub={MON[mm - 1] + ': ' + (monthPL.profit < 0 ? 'loss ' : 'profit ') + signed(monthPL.profit).replace(/^[+−]/, '')}
+              onPress={() => navigation.navigate('Reports')}
+            />
+          )}
         </View>
       </View>
 
