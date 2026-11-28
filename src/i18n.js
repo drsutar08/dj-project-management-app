@@ -122,6 +122,14 @@ const OR = {
   'Staff programmes this month': 'ଏହି ମାସର କର୍ମଚାରୀ ପ୍ରୋଗ୍ରାମ', 'of which advances': 'ସେଥିରୁ ଅଗ୍ରିମ', advance: 'ଅଗ୍ରିମ',
   'Bill photo (optional)': 'ବିଲ୍ ଫଟୋ (ଇଚ୍ଛାଧୀନ)', 'Bill photo': 'ବିଲ୍ ଫଟୋ', 'Remove photo': 'ଫଟୋ ହଟାନ୍ତୁ',
 
+  // Backup
+  'Save backup file': 'ବ୍ୟାକଅପ୍ ଫାଇଲ୍ ସେଭ୍ କରନ୍ତୁ', 'Restore from backup file': 'ବ୍ୟାକଅପ୍ ଫାଇଲ୍‌ରୁ ଫେରାନ୍ତୁ', 'Restore this backup?': 'ଏହି ବ୍ୟାକଅପ୍ ଫେରାଇବେ?',
+  'Replace with this backup': 'ଏହି ବ୍ୟାକଅପ୍ ସହ ବଦଳାନ୍ତୁ', 'Tap again to replace': 'ବଦଳାଇବାକୁ ପୁଣି ଟ୍ୟାପ୍ କରନ୍ତୁ', 'Back up your data': 'ଆପଣଙ୍କ ତଥ୍ୟର ବ୍ୟାକଅପ୍ ନିଅନ୍ତୁ',
+  'Save backup now': 'ଏବେ ବ୍ୟାକଅପ୍ ସେଭ୍ କରନ୍ତୁ', 'Making backup…': 'ବ୍ୟାକଅପ୍ ତିଆରି ହେଉଛି…', 'Backup restored': 'ବ୍ୟାକଅପ୍ ଫେରିଲା',
+  'No backup yet. Your records are only on this phone.': 'ଏପର୍ଯ୍ୟନ୍ତ ବ୍ୟାକଅପ୍ ନାହିଁ। ଆପଣଙ୍କ ରେକର୍ଡ କେବଳ ଏହି ଫୋନ୍‌ରେ ଅଛି।',
+  'No backup yet. If this phone is lost, everything is gone.': 'ଏପର୍ଯ୍ୟନ୍ତ ବ୍ୟାକଅପ୍ ନାହିଁ। ଫୋନ୍ ହଜିଲେ ସବୁ ହଜିଯିବ।',
+  'Restore an old text backup': 'ପୁରୁଣା ଲେଖା ବ୍ୟାକଅପ୍ ଫେରାନ୍ତୁ', 'Made on': 'ତିଆରି ତାରିଖ', 'Stock items': 'ଷ୍ଟକ୍ ସାମଗ୍ରୀ', 'Documents & photos': 'ଡକ୍ୟୁମେଣ୍ଟ ଓ ଫଟୋ', Business: 'ବ୍ୟବସାୟ',
+
   // Common messages
   'Booking saved': 'ବୁକିଂ ସେଭ୍ ହେଲା', 'Booking updated': 'ବୁକିଂ ଅପଡେଟ୍ ହେଲା', 'Payment recorded': 'ପେମେଣ୍ଟ ଲେଖାଗଲା', 'Expense added': 'ଖର୍ଚ୍ଚ ଯୋଡାଗଲା',
   'Expense removed': 'ଖର୍ଚ୍ଚ ହଟାଗଲା', 'Staff assigned': 'କର୍ମଚାରୀ ଦିଆଗଲା', 'Checklist saved': 'ଚେକ୍‌ଲିଷ୍ଟ ସେଭ୍ ହେଲା', 'Business details saved': 'ବ୍ୟବସାୟ ବିବରଣୀ ସେଭ୍ ହେଲା',

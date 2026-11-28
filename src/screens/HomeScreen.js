@@ -2,6 +2,8 @@ import React, { useLayoutEffect } from 'react';
 import { View, Pressable } from 'react-native';
 import { Screen, T, H2, List, Empty, Row, Tile, Icon, WhatsAppBtn } from '../components/ui';
 import { dueList } from '../reminders';
+import { useSaveBackup } from '../components/BackupCard';
+import { BACKUP_EVERY_DAYS, daysSince } from '../backup';
 import { openWhatsApp, reminderText } from '../share';
 import { ProjRow } from '../components/rows';
 import { useStore, useSorted } from '../store';
@@ -107,6 +109,9 @@ export default function HomeScreen({ navigation }) {
   const open = (p) => navigation.navigate('Booking', { id: p.id });
   const low = items.filter(isLow);
   const due = dueList(projects, ledger, td);
+  const [saveBackupNow, backingUp] = useSaveBackup();
+  const backupDays = daysSince(settings.lastBackupAt);
+  const needBackup = (projects.length || employees.length) && (backupDays == null || backupDays >= BACKUP_EVERY_DAYS);
   const billed = projects.filter((p) => p.status === 'final').length;
   const [yy, mm] = td.split('-').map(Number);
   const monthPL = periodPL({ projects, ledger, expenses, moves, items }, ym + '-01', ym + '-' + daysInMonth(yy, mm));
@@ -121,6 +126,28 @@ export default function HomeScreen({ navigation }) {
           note="Takes about 2 minutes"
           onPress={() => navigation.navigate('Settings')}
         />
+      ) : null}
+
+      {needBackup ? (
+        <View style={{ backgroundColor: c.warnBg, borderRadius: 20, padding: 14, gap: 10 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Icon name="cloud-upload-outline" size={24} color={c.warn} />
+            <View style={{ flex: 1 }}>
+              <T weight="800" color={c.warn}>Back up your data</T>
+              <T size={12.5} weight="600" color={c.warn}>
+                {backupDays == null ? 'No backup yet. If this phone is lost, everything is gone.' : 'Last backup ' + backupDays + ' days ago.'}
+              </T>
+            </View>
+          </View>
+          <Pressable
+            onPress={saveBackupNow}
+            disabled={backingUp}
+            accessibilityRole="button"
+            style={({ pressed }) => ({ backgroundColor: c.warn, borderRadius: 14, paddingVertical: 11, alignItems: 'center', opacity: pressed || backingUp ? 0.75 : 1 })}
+          >
+            <T weight="800" color="#ffffff">{backingUp ? 'Making backup…' : 'Save backup now'}</T>
+          </Pressable>
+        </View>
       ) : null}
 
       <HeroCard icon="wallet" title="Customers owe you" onPress={() => navigation.navigate('Payments')}>

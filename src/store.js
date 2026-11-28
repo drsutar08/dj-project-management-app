@@ -93,6 +93,18 @@ export function StoreProvider({ children }) {
         }),
       saveSettings: (settings) => setState((s) => ({ ...s, settings: { ...s.settings, ...settings } })),
       exportData: () => JSON.stringify(state),
+      exportState: () => state,
+      // Replace all data (used by restore). Keeps this phone's app lock, so a backup can't lock you out.
+      replaceAll: (d) =>
+        setState((s) => ({
+          settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}), lockPin: s.settings.lockPin || '', lockBio: !!s.settings.lockBio },
+          employees: d.employees || [],
+          ledger: d.ledger || [],
+          projects: d.projects || [],
+          items: d.items || [],
+          moves: d.moves || [],
+          expenses: d.expenses || [],
+        })),
       importData: (json) => {
         const d = JSON.parse(json);
         if (!d || !Array.isArray(d.projects) || !Array.isArray(d.employees) || !Array.isArray(d.ledger))

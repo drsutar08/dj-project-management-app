@@ -10,6 +10,7 @@ import { BILL_COLORS, billPalette, isHexColor, normHex } from '../bill';
 import { bioAvailable, hashPin, PIN_LENGTH } from '../lock';
 import { isUpiId } from '../upi';
 import { LANGS } from '../i18n';
+import BackupCard from '../components/BackupCard';
 import { askPermission, DEFAULT_REMIND_AT, notificationsSupported } from '../reminders';
 
 const REMIND_TIMES = [['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM'], ['20:00', '8 PM'], ['21:00', '9 PM']];
@@ -281,7 +282,7 @@ function SignatureCard() {
 }
 
 export default function SettingsScreen({ navigation }) {
-  const { settings, saveSettings, exportData, importData } = useStore();
+  const { settings, saveSettings } = useStore();
   const [f, setF] = useState({
     ...settings,
     services: settings.services.join('\n'),
@@ -293,7 +294,6 @@ export default function SettingsScreen({ navigation }) {
     expenseCategories: (settings.expenseCategories || []).join('\n'),
     rules: (settings.rules || []).join('\n'),
   });
-  const [backup, setBackup] = useState('');
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
 
   const onSave = () => {
@@ -356,25 +356,7 @@ export default function SettingsScreen({ navigation }) {
 
       <SignatureCard />
 
-      <Card style={{ gap: 12 }}>
-        <T weight="800" size={17}>Backup</T>
-        <T muted size={13}>Your records are saved only on this phone. Send a backup to yourself on WhatsApp or email now and then, so nothing is lost if the phone is changed.</T>
-        <Btn variant="secondary" title="Send backup" onPress={() => Share.share({ message: exportData() }).catch(() => {})} />
-        <Field label="Restore: paste a backup here" value={backup} onChangeText={setBackup} multiline />
-        <Btn
-          variant="danger"
-          title="Restore from pasted backup"
-          onPress={() => {
-            try {
-              importData(backup);
-              setBackup('');
-              toast('Backup restored');
-            } catch (e) {
-              toast(e.message || 'That backup couldn’t be read.');
-            }
-          }}
-        />
-      </Card>
+      <BackupCard />
     </Screen>
   );
 }
