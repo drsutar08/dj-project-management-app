@@ -284,3 +284,30 @@ export function slotsOn(projects, date, exceptId) {
 
 // All contact numbers on a booking: the main mobile first, then any others.
 export const allMobiles = (p) => [p && p.mobile, ...((p && p.altMobiles) || [])].map((x) => String(x || '').trim()).filter(Boolean);
+
+// ---------- Booking numbers: like RM-DJ-1, RM-DJ-2 … ----------
+// Initials of the business name: "Ravan Music" → "RM". One word → its first two letters.
+export function businessInitials(name) {
+  const words = String(name || '').replace(/[^A-Za-z\s]/g, ' ').trim().split(/\s+/).filter(Boolean);
+  if (!words.length) return '';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return words.map((w) => w[0]).join('').toUpperCase().slice(0, 4);
+}
+// Prefix set in Settings, or worked out from the business name: "RM-DJ".
+export function serialPrefix(settings) {
+  const custom = String((settings && settings.serialPrefix) || '').trim().toUpperCase().replace(/\s+/g, '-').replace(/-+$/, '');
+  if (custom) return custom;
+  const ini = businessInitials(settings && settings.name);
+  return ini ? ini + '-DJ' : 'DJ';
+}
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+// Next number: one more than the highest number already used with this prefix, starting from 1.
+export function nextSerial(projects, settings) {
+  const pre = serialPrefix(settings);
+  const re = new RegExp('^' + escRe(pre) + '-(\\d+)$', 'i');
+  const max = (projects || []).reduce((m, p) => {
+    const hit = String(p.serial || '').trim().match(re);
+    return hit ? Math.max(m, Number(hit[1])) : m;
+  }, 0);
+  return pre + '-' + (max + 1);
+}

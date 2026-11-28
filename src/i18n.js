@@ -130,6 +130,8 @@ const OR = {
   'No backup yet. If this phone is lost, everything is gone.': 'ଏପର୍ଯ୍ୟନ୍ତ ବ୍ୟାକଅପ୍ ନାହିଁ। ଫୋନ୍ ହଜିଲେ ସବୁ ହଜିଯିବ।',
   'Restore an old text backup': 'ପୁରୁଣା ଲେଖା ବ୍ୟାକଅପ୍ ଫେରାନ୍ତୁ', 'Made on': 'ତିଆରି ତାରିଖ', 'Stock items': 'ଷ୍ଟକ୍ ସାମଗ୍ରୀ', 'Documents & photos': 'ଡକ୍ୟୁମେଣ୍ଟ ଓ ଫଟୋ', Business: 'ବ୍ୟବସାୟ',
 
+  'Booking numbers': 'ବୁକିଂ ନମ୍ବର', Prefix: 'ଉପସର୍ଗ',
+
   // Common messages
   'Booking saved': 'ବୁକିଂ ସେଭ୍ ହେଲା', 'Booking updated': 'ବୁକିଂ ଅପଡେଟ୍ ହେଲା', 'Payment recorded': 'ପେମେଣ୍ଟ ଲେଖାଗଲା', 'Expense added': 'ଖର୍ଚ୍ଚ ଯୋଡାଗଲା',
   'Expense removed': 'ଖର୍ଚ୍ଚ ହଟାଗଲା', 'Staff assigned': 'କର୍ମଚାରୀ ଦିଆଗଲା', 'Checklist saved': 'ଚେକ୍‌ଲିଷ୍ଟ ସେଭ୍ ହେଲା', 'Business details saved': 'ବ୍ୟବସାୟ ବିବରଣୀ ସେଭ୍ ହେଲା',

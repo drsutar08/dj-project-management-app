@@ -5,7 +5,7 @@ import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { Screen, Card, Field, FSec, Btn, BtnRow, ConfirmBtn, T, Icon, Chips, opts, toast } from '../components/ui';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
-import { textToUnits, unitsToText } from '../utils';
+import { nextSerial, serialPrefix, textToUnits, unitsToText } from '../utils';
 import { BILL_COLORS, billPalette, isHexColor, normHex } from '../bill';
 import { bioAvailable, hashPin, PIN_LENGTH } from '../lock';
 import { isUpiId } from '../upi';
@@ -282,7 +282,8 @@ function SignatureCard() {
 }
 
 export default function SettingsScreen({ navigation }) {
-  const { settings, saveSettings } = useStore();
+  const { settings, saveSettings, projects } = useStore();
+  const c = useTheme();
   const [f, setF] = useState({
     ...settings,
     services: settings.services.join('\n'),
@@ -299,6 +300,7 @@ export default function SettingsScreen({ navigation }) {
   const onSave = () => {
     if (String(f.upiId || '').trim() && !isUpiId(f.upiId)) return toast('UPI ID should look like name@bank, for example regalmusic@okaxis.');
     saveSettings({
+      serialPrefix: String(f.serialPrefix || '').trim().toUpperCase(),
       name: f.name.trim(), tagline: f.tagline.trim(), regNo: String(f.regNo || '').trim(), phones: f.phones.trim(), address: f.address.trim(),
       upiId: String(f.upiId || '').trim(), upiName: String(f.upiName || '').trim(),
       soundSetup: lines(f.soundSetup),
@@ -330,6 +332,17 @@ export default function SettingsScreen({ navigation }) {
         <Field label="Regd. No. (optional)" value={f.regNo} onChangeText={set('regNo')} placeholder="Registration number printed on the bill" />
         <Field label="Mobile numbers" value={f.phones} onChangeText={set('phones')} />
         <Field label="Address" value={f.address} onChangeText={set('address')} multiline />
+        <FSec>Booking numbers</FSec>
+        <Field
+          label="Prefix"
+          value={f.serialPrefix}
+          onChangeText={set('serialPrefix')}
+          placeholder={serialPrefix({ name: f.name })}
+          autoCapitalize="characters"
+        />
+        <T muted size={12.5}>
+          Next booking number: <T size={12.5} weight="800" color={c.accent}>{nextSerial(projects, { name: f.name, serialPrefix: f.serialPrefix })}</T>. Leave empty to use your business initials with DJ. Numbers count up from 1 for each prefix.
+        </T>
         <FSec>UPI payment (QR on the bill)</FSec>
         <Field label="UPI ID" value={f.upiId} onChangeText={set('upiId')} placeholder="yourname@okaxis" autoCapitalize="none" />
         <Field label="Name shown in the UPI app (optional)" value={f.upiName} onChangeText={set('upiName')} placeholder="Same as business name" />

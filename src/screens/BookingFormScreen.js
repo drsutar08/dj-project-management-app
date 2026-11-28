@@ -4,7 +4,7 @@ import { Screen, Card, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBt
 import { toast } from '../components/ui';
 import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
-import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, setupLines, slotsOn, today, withUnit } from '../utils';
+import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, withUnit } from '../utils';
 import { useTheme } from '../theme';
 
 const CUSTOMER_FIELDS = ['customerName', 'age', 'fatherName', 'address', 'mobile', 'aadhaar', 'pan'];
@@ -23,11 +23,11 @@ export default function BookingFormScreen({ navigation, route }) {
   const { projects, settings, saveProject, deleteProject, ledger } = useStore();
   const customers = customersOf(projects, ledger);
   const existing = route.params?.id ? projects.find((p) => p.id === route.params.id) : null;
-  const nextSerial = projects.reduce((m, x) => Math.max(m, parseInt(x.serial, 10) || 0), 0) + 1;
+  const newSerial = nextSerial(projects, settings); // like RM-DJ-1
 
   const [p, setP] = useState(() => {
     const base = existing || {
-      serial: String(nextSerial), receiptDate: today(), segment: settings.segments[0] || 'DJ', eventType: '', programmeType: '',
+      serial: newSerial, receiptDate: today(), segment: settings.segments[0] || 'DJ', eventType: '', programmeType: '',
       customerName: '', age: '', fatherName: '', address: '', mobile: '', aadhaar: '', pan: '', bookingDate: route.params?.date || '', from: '', to: '',
       startTime: '', endTime: '', shift: 'Night', services: [], qty: {}, total: '', advance: '', notes: '', altMobiles: [],
       status: 'booked', extras: [], payments: [], discount: 0,
@@ -94,7 +94,7 @@ export default function BookingFormScreen({ navigation, route }) {
   return (
     <Screen>
       <FRow>
-        <Field label="Sl. No." value={p.serial} onChangeText={set('serial')} keyboardType="number-pad" />
+        <Field label="Sl. No." value={p.serial} onChangeText={set('serial')} autoCapitalize="characters" />
         <DateField label="Booking date" value={p.receiptDate} onChange={set('receiptDate')} />
       </FRow>
       <View style={{ gap: 8 }}>

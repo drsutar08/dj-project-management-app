@@ -534,7 +534,7 @@ export default function BookingDetailScreen({ navigation, route }) {
         </Card>
         <T muted size={13}>Add any extra charges or payments on the booking first. You can reopen the booking later.</T>
         <FRow>
-          <Field label="Bill No." value={form.billNo} onChangeText={setF('billNo')} keyboardType="number-pad" />
+          <Field label="Bill No." value={form.billNo} onChangeText={setF('billNo')} autoCapitalize="characters" />
           <DateField label="Bill date" value={form.billDate} onChange={setF('billDate')} />
         </FRow>
         {m.balance > 0 ? (
