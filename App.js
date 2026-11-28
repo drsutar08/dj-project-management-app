@@ -12,6 +12,7 @@ import { ToastHost, Icon, T, useLang } from './src/components/ui';
 import { tr } from './src/i18n';
 import { LockGate } from './src/lock';
 import { ReminderScheduler } from './src/reminders';
+import { SheetAutoSync } from './src/sheetsSync';
 import AttendanceScreen from './src/screens/AttendanceScreen';
 
 import HomeScreen from './src/screens/HomeScreen';
@@ -131,6 +132,7 @@ function Root() {
   return (
     <NavigationContainer theme={navTheme} ref={navRef}>
       <ReminderScheduler />
+      <SheetAutoSync />
       <StatusBar style={c.dark ? 'light' : 'dark'} />
       <Stack.Navigator screenOptions={header}>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />

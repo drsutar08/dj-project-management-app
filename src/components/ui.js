@@ -1,11 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View, Text, Pressable, TextInput, ScrollView, StyleSheet, Modal, KeyboardAvoidingView, Platform,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useTheme, tone, shadow } from '../theme';
-import { dmy, parseDate } from '../utils';
+import { dayName, daysInMonth, dmy, parseDate, today } from '../utils';
 import { useStore } from '../store';
 import { tr, trChildren } from '../i18n';
 
@@ -365,25 +365,123 @@ function DateHint() {
 }
 
 // Date field: type 15.2.2027, stored as 2027-02-15.
-export function DateField({ label, value, onChange, required }) {
+// Date field: tap the calendar to pick a date, or type it like 15.2.2027. Stored as 2027-02-15.
+// marks (optional): { 'YYYY-MM-DD': { day: true, night: true } } shows booked days in the calendar.
+export function DateField({ label, value, onChange, required, marks }) {
+  const c = useTheme();
   const [txt, setTxt] = useState(dmy(value));
+  const [open, setOpen] = useState(false);
+  // Keep the text in step when the date is set from the calendar or elsewhere.
+  useEffect(() => { if (parseDate(txt) !== value) setTxt(dmy(value)); }, [value]);
   const parsed = parseDate(txt);
   return (
-    <View style={{ flex: 1, gap: 4 }}>
-      <Field
-        label={label + ' (D.M.YYYY)'}
-        required={required}
-        value={txt}
-        keyboardType="numbers-and-punctuation"
-        placeholder="15.2.2027"
-        onChangeText={(t) => {
-          setTxt(t);
-          const p = parseDate(t);
-          if (p !== null) onChange(p);
-        }}
-      />
-      {parsed === null ? <DateHint /> : null}
+    <View style={{ flex: 1, gap: 4, minWidth: 0 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <Field
+          label={label + ' (D.M.YYYY)'}
+          required={required}
+          value={txt}
+          keyboardType="numbers-and-punctuation"
+          placeholder="15.2.2027"
+          onChangeText={(t) => {
+            setTxt(t);
+            const p = parseDate(t);
+            if (p !== null) onChange(p);
+          }}
+        />
+        <Pressable
+          onPress={() => setOpen(true)}
+          accessibilityRole="button"
+          accessibilityLabel={'Pick ' + String(label).toLowerCase() + ' from calendar'}
+          style={({ pressed }) => ({ width: 50, height: 48, borderRadius: 14, backgroundColor: c.plumBg, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}
+        >
+          <Icon name="calendar" size={22} color={c.accent} />
+        </Pressable>
+      </View>
+      {parsed === null ? <DateHint /> : value && dayName(value) ? <T size={12} weight="700" color={c.accent}>{dayName(value)}</T> : null}
+      <DatePicker visible={open} title={label} value={value} marks={marks} onClose={() => setOpen(false)} onPick={(d) => { onChange(d); setTxt(dmy(d)); setOpen(false); }} />
     </View>
+  );
+}
+
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const pad2 = (x) => String(x).padStart(2, '0');
+
+// Month calendar in a bottom sheet. Tap a day to pick it.
+export function DatePicker({ visible, title, value, marks, onClose, onPick }) {
+  const c = useTheme();
+  const td = today();
+  const [ym, setYm] = useState((value || td).slice(0, 7));
+  useEffect(() => { if (visible) setYm((value || td).slice(0, 7)); }, [visible]);
+  const [y, m] = ym.split('-').map(Number);
+  const move = (k) => { const t = y * 12 + (m - 1) + k; setYm(Math.floor(t / 12) + '-' + pad2((t % 12) + 1)); };
+  const first = new Date(Date.UTC(y, m - 1, 1)).getUTCDay();
+  const n = daysInMonth(y, m);
+  const cells = [...Array(first).fill(null), ...Array.from({ length: n }, (_, i) => ym + '-' + pad2(i + 1))];
+  while (cells.length % 7) cells.push(null);
+  const nav = (icon, k, a11y) => (
+    <Pressable onPress={() => move(k)} hitSlop={8} accessibilityRole="button" accessibilityLabel={a11y}
+      style={{ width: 40, height: 40, borderRadius: 13, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon name={icon} size={22} />
+    </Pressable>
+  );
+  return (
+    <Sheet visible={visible} title={title || 'Pick a date'} onClose={onClose}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+        {nav('chevron-back', -1, 'Previous month')}
+        <T size={17} weight="800" style={{ flex: 1, textAlign: 'center' }}>{MONTH_NAMES[m - 1]} {y}</T>
+        {nav('chevron-forward', 1, 'Next month')}
+      </View>
+      <View style={{ flexDirection: 'row' }}>
+        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map((w, i) => <T key={i} muted size={11.5} weight="800" style={{ flex: 1, textAlign: 'center' }}>{w}</T>)}
+      </View>
+      {Array.from({ length: cells.length / 7 }, (_, r) => (
+        <View key={r} style={{ flexDirection: 'row' }}>
+          {cells.slice(r * 7, r * 7 + 7).map((d, i) => {
+            if (!d) return <View key={i} style={{ flex: 1, height: 50 }} />;
+            const mk = (marks && marks[d]) || {};
+            const sel = d === value, isToday = d === td, full = mk.day && mk.night;
+            return (
+              <Pressable
+                key={d}
+                onPress={() => onPick(d)}
+                accessibilityRole="button"
+                accessibilityLabel={dmy(d) + (mk.night ? ', night booked' : '') + (mk.day ? ', day booked' : '')}
+                style={{ flex: 1, height: 50, alignItems: 'center', justifyContent: 'center' }}
+              >
+                <View style={{ width: 40, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center', gap: 3,
+                  backgroundColor: sel ? c.accent : full ? c.badBg : 'transparent',
+                  borderWidth: isToday && !sel ? 1.5 : 0, borderColor: c.accent }}>
+                  <T size={15} weight={sel || isToday ? '800' : '600'} color={sel ? c.accentInk : full ? c.bad : c.fg}>{Number(d.slice(8))}</T>
+                  <View style={{ flexDirection: 'row', gap: 3, height: 6 }}>
+                    {mk.night ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: sel ? '#fff' : c.accent }} /> : null}
+                    {mk.day ? <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: sel ? '#fff' : c.warn }} /> : null}
+                  </View>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      ))}
+      {marks ? (
+        <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 14, flexWrap: 'wrap' }}>
+          {[[c.accent, 'Night booked'], [c.warn, 'Day booked']].map(([col, l]) => (
+            <View key={l} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: col }} />
+              <T muted size={12} weight="600">{l}</T>
+            </View>
+          ))}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <View style={{ width: 12, height: 12, borderRadius: 4, backgroundColor: c.badBg }} />
+            <T muted size={12} weight="600">Both booked</T>
+          </View>
+        </View>
+      ) : null}
+      <BtnRow>
+        <Btn variant="secondary" title="Today" onPress={() => onPick(td)} />
+        {value ? <Btn variant="secondary" title="Clear" onPress={() => onPick('')} /> : null}
+      </BtnRow>
+    </Sheet>
   );
 }
 

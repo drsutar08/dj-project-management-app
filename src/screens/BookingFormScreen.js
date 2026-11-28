@@ -56,6 +56,14 @@ export default function BookingFormScreen({ navigation, route }) {
   });
   const clashes = clashesFor(projects, { ...p, id: existing ? existing.id : '__new' });
   const slots = slotsOn(projects, p.bookingDate, existing ? existing.id : '__new');
+  // Booked Day / Night slots on every date, for the calendar (this booking itself left out).
+  const bookedMarks = {};
+  projects.forEach((x) => {
+    if (x.status === 'cancel' || !x.bookingDate || (existing && x.id === existing.id)) return;
+    const mk = bookedMarks[x.bookingDate] || (bookedMarks[x.bookingDate] = {});
+    if (x.shift === 'Day' || !x.shift) mk.day = true;
+    if (x.shift === 'Night' || !x.shift) mk.night = true;
+  });
   const slotText = (k) => (slots[k].length ? slots[k].map((x) => x.customerName || 'Sl. ' + x.serial).join(', ') : 'free');
   // New booking: when the date changes, move to the free slot if the current one is taken.
   const onDate = (d) => setP((s) => ({ ...s, bookingDate: d, shift: existing ? s.shift : freeShift(projects, d, '__new', s.shift) }));
@@ -138,8 +146,7 @@ export default function BookingFormScreen({ navigation, route }) {
       <Field label="PAN (optional)" value={p.pan} onChangeText={set('pan')} autoCapitalize="characters" />
 
       <FSec>Programme</FSec>
-      <DateField label="Programme date" required value={p.bookingDate} onChange={onDate} />
-      {day ? <T size={13} weight="700" color={c.accent} style={{ marginTop: -8 }}>{day}</T> : null}
+      <DateField label="Programme date" required value={p.bookingDate} onChange={onDate} marks={bookedMarks} />
       <View style={{ gap: 8 }}>
         <T muted size={12.5} weight="700">Day / Night</T>
         <Chips options={opts([['Night', 'Night' + (slots.Night.length ? ' · booked' : '')], ['Day', 'Day' + (slots.Day.length ? ' · booked' : '')]])} value={p.shift} onChange={set('shift')} />

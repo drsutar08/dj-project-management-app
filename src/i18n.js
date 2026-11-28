@@ -132,6 +132,11 @@ const OR = {
 
   'Booking numbers': 'ବୁକିଂ ନମ୍ବର', Prefix: 'ଉପସର୍ଗ',
 
+  'Pick a date': 'ତାରିଖ ବାଛନ୍ତୁ', 'Night booked': 'ରାତି ବୁକ୍', 'Day booked': 'ଦିନ ବୁକ୍', 'Both booked': 'ଉଭୟ ବୁକ୍', Clear: 'ହଟାନ୍ତୁ',
+
+  'Google Sheet': 'ଗୁଗଲ୍ ସିଟ୍', 'Connect a Google Sheet': 'ଗୁଗଲ୍ ସିଟ୍ ଯୋଡନ୍ତୁ', 'Sync now': 'ଏବେ ସିଙ୍କ୍ କରନ୍ତୁ', Disconnect: 'ବିଚ୍ଛିନ୍ନ କରନ୍ତୁ',
+  'Copy script': 'ସ୍କ୍ରିପ୍ଟ କପି କରନ୍ତୁ', 'Connect and sync': 'ଯୋଡି ସିଙ୍କ୍ କରନ୍ତୁ', 'Web app URL': 'ୱେବ୍ ଆପ୍ ଲିଙ୍କ୍', 'Google Sheet updated': 'ଗୁଗଲ୍ ସିଟ୍ ଅପଡେଟ୍ ହେଲା',
+
   // Common messages
   'Booking saved': 'ବୁକିଂ ସେଭ୍ ହେଲା', 'Booking updated': 'ବୁକିଂ ଅପଡେଟ୍ ହେଲା', 'Payment recorded': 'ପେମେଣ୍ଟ ଲେଖାଗଲା', 'Expense added': 'ଖର୍ଚ୍ଚ ଯୋଡାଗଲା',
   'Expense removed': 'ଖର୍ଚ୍ଚ ହଟାଗଲା', 'Staff assigned': 'କର୍ମଚାରୀ ଦିଆଗଲା', 'Checklist saved': 'ଚେକ୍‌ଲିଷ୍ଟ ସେଭ୍ ହେଲା', 'Business details saved': 'ବ୍ୟବସାୟ ବିବରଣୀ ସେଭ୍ ହେଲା',

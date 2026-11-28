@@ -11,6 +11,7 @@ import { bioAvailable, hashPin, PIN_LENGTH } from '../lock';
 import { isUpiId } from '../upi';
 import { LANGS } from '../i18n';
 import BackupCard from '../components/BackupCard';
+import SheetCard from '../components/SheetCard';
 import { askPermission, DEFAULT_REMIND_AT, notificationsSupported } from '../reminders';
 
 const REMIND_TIMES = [['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM'], ['20:00', '8 PM'], ['21:00', '9 PM']];
@@ -370,6 +371,8 @@ export default function SettingsScreen({ navigation }) {
       <SignatureCard />
 
       <BackupCard />
+
+      <SheetCard />
     </Screen>
   );
 }
