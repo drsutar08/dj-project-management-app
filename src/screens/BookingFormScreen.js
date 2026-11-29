@@ -5,9 +5,10 @@ import { Pressable } from 'react-native';
 import { UNIT_CHOICES, addItemChange } from '../effects';
 import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
-import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, withUnit } from '../utils';
+import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, uid, withUnit } from '../utils';
 import { useTheme } from '../theme';
 import { useRole } from '../teamSync';
+import { refundBookingCredit, useBookingCredit, useCredits } from '../saas';
 
 const CUSTOMER_FIELDS = ['customerName', 'age', 'fatherName', 'address', 'mobile', 'aadhaar', 'pan'];
 
@@ -107,15 +108,30 @@ export default function BookingFormScreen({ navigation, route }) {
       </View>
     );
 
-  const onSave = () => {
+  const credits = useCredits();
+  const [saving, setSaving] = useState(false);
+  const onSave = async () => {
+    if (saving) return;
     if (!p.customerName.trim()) return Alert.alert('Customer name needed', 'Enter the customer’s name.');
     if (!p.bookingDate) return Alert.alert('Programme date needed', 'Enter the programme date, like 15.2.2027.');
     if (!(n(p.total) > 0)) return Alert.alert('Amount needed', 'Enter the total amount.');
     // Keep only counts above zero; "services" stays the list of included items for older screens.
     const qty = {};
     Object.entries(p.qty || {}).forEach(([k, v]) => { if (n(v) > 0) qty[k] = n(v); });
+    // A new booking uses 1 DJ Khata credit (prepaid). The id is made first so the same booking is never charged twice.
+    const newId = existing ? existing.id : p.id || uid();
+    let offline = false;
+    if (!existing) {
+      setSaving(true);
+      const r = await useBookingCredit(newId);
+      setSaving(false);
+      if (!r.ok && r.reason === 'no_credits') { toast('No booking credits left. Buy credits to save new bookings.'); return navigation.navigate('BuyCredits'); }
+      if (!r.ok) return Alert.alert(r.title, r.message);
+      offline = !!r.offline;
+    }
     const id = saveProject({
       ...p,
+      id: newId,
       qty,
       services: Object.keys(qty),
       customerName: p.customerName.trim(),
@@ -126,7 +142,7 @@ export default function BookingFormScreen({ navigation, route }) {
       total: n(p.total),
       advance: n(p.advance),
     });
-    toast(existing ? 'Booking updated' : 'Booking saved');
+    toast(existing ? 'Booking updated' : offline ? 'Booking saved. 1 credit is used when you’re back online.' : 'Booking saved');
     if (existing) navigation.goBack();
     else navigation.replace('Booking', { id });
   };
@@ -244,14 +260,18 @@ export default function BookingFormScreen({ navigation, route }) {
       <T muted size={13}>Balance: {inr(n(p.total) - n(p.advance))}</T>
       <Field label="Notes" value={p.notes} onChangeText={set('notes')} multiline />
 
-      <Btn title={existing ? 'Save changes' : 'Save booking'} onPress={onSave} />
+      <Btn title={existing ? 'Save changes' : saving ? 'Saving…' : 'Save booking'} onPress={onSave} disabled={saving} />
+      {!existing && credits ? (
+        <T muted size={12.5} style={{ textAlign: 'center' }}>{'Uses 1 booking credit · ' + Math.max(0, credits.credits) + ' left'}</T>
+      ) : null}
       {existing && role !== 'manager' ? (
         <ConfirmBtn
           title="Delete booking"
           confirmTitle="Tap again to delete"
-          onConfirm={() => {
+          onConfirm={async () => {
             deleteProject(existing.id);
-            toast('Booking deleted');
+            const r = await refundBookingCredit(existing.id);
+            toast(r.refunded ? 'Booking deleted. 1 credit given back.' : 'Booking deleted');
             navigation.popToTop();
           }}
         />

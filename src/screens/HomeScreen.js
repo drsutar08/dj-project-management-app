@@ -9,6 +9,7 @@ import { openWhatsApp, reminderText } from '../share';
 import { ProjRow } from '../components/rows';
 import { useStore, useSorted } from '../store';
 import { useTheme, shadow } from '../theme';
+import { useCredits } from '../saas';
 import { MON, daysInMonth, dmy, empMoney, initials, inr, isLow, isReadyToBill, n, periodPL, projMoney, qtyTxt, signed, today } from '../utils';
 
 // White card with an illustration on the left and a round arrow button on the right.
@@ -82,6 +83,7 @@ export default function HomeScreen({ navigation }) {
   const c = useTheme();
   const { settings, ledger, employees, items, expenses, moves } = useStore();
   const { projects } = useSorted();
+  const credits = useCredits(); // DJ Khata booking credits (null when logins are off)
 
   useLayoutEffect(() => {
     navigation.setOptions({
@@ -150,6 +152,17 @@ export default function HomeScreen({ navigation }) {
             <T weight="800" color="#ffffff">{backingUp ? 'Making backup…' : 'Save backup now'}</T>
           </Pressable>
         </View>
+      ) : null}
+
+      {credits && credits.credits <= 3 ? (
+        <Pressable onPress={() => navigation.navigate('BuyCredits')} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: credits.credits <= 0 ? c.badBg : c.warnBg, borderRadius: 18, padding: 14, opacity: pressed ? 0.8 : 1 })}>
+          <Icon name="ticket-outline" size={24} color={credits.credits <= 0 ? c.bad : c.warn} />
+          <View style={{ flex: 1 }}>
+            <T weight="800">{credits.credits <= 0 ? 'No booking credits left' : Math.max(0, credits.credits) + ' booking credit' + (credits.credits === 1 ? '' : 's') + ' left'}</T>
+            <T muted size={12.5}>1 credit = 1 new booking. Tap to buy more.</T>
+          </View>
+          <Icon name="chevron-forward" size={18} color={c.muted} />
+        </Pressable>
       ) : null}
 
       <HeroCard icon="wallet" title="Customers owe you" onPress={() => navigation.navigate('Payments')}>

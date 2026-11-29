@@ -1,6 +1,8 @@
-# Regal Music Manager — React Native (Expo) app
+# DJ Khata — React Native (Expo) app
 
-A phone app for Regal Music to manage:
+Businesses sign up in the app and get free booking credits; each new booking uses 1 credit, and more are bought from the DJ Khata owner. See [docs/SAAS-SETUP.md](docs/SAAS-SETUP.md) and [supabase/README.md](supabase/README.md).
+
+A phone app for DJ, sound and event businesses to manage:
 
 - **Staff / labour**: name, role, mobile, pay type (per event / day / month / hour), rate, UPI or bank, Aadhaar, address.
 - **Pay ledger**: wages earned per programme and every payment made, with the balance owed to each person.
@@ -9,7 +11,7 @@ A phone app for Regal Music to manage:
 - **Stock / inventory**: equipment (speakers, lights, mixers, effect machines) and consumables (CO₂, paper spray, cold fire refills) with quantity, unit, category, cost and a low-stock alert. Record stock in, used / out, sent for repair, back from repair, and count corrections; every change is kept in the item's history.
 - **Equipment on bookings**: reserve equipment for a programme and see if you are short that day; consumables used on a programme come out of stock.
 - **Profit & loss**: each booking shows its income, staff wages, expenses (diesel, transport, food, gear rent…) and stock used, with the profit or loss. The Profit & loss report shows the same by day, month or year, with a profit chart, where the money went, and every booking in that period. General costs like shop rent can be added without a booking.
-- **Final bill**: "Finalise & create bill" makes a bill in the Regal Music receipt layout, which you can share as a PDF (WhatsApp, email), print, or send as text.
+- **Final bill**: "Finalise & create bill" makes a bill in the receipt layout, which you can share as a PDF (WhatsApp, email), print, or send as text.
 - **Settings**: business name, phones, address, effects list, segments, staff roles and the Odia rules printed on the bill, plus backup and restore.
 
 All data is saved on the phone (AsyncStorage). Use **Settings → Send backup** now and then.

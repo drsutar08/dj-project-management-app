@@ -83,7 +83,7 @@ export default function TeamCard() {
         </View>
         <BtnRow>
           <Btn variant="secondary" title="Copy code" onPress={async () => { try { await Clipboard.setStringAsync(joinCode); toast('Join code copied'); } catch (e) { toast('Couldn’t copy.'); } }} />
-          <Btn variant="secondary" title="Send code" onPress={() => shareText('Join ' + (settings.name || 'the business') + ' in Regal Music Manager:\n\n' + joinCode)} />
+          <Btn variant="secondary" title="Send code" onPress={() => shareText('Join ' + (settings.name || 'the business') + ' in DJ Khata:\n\n' + joinCode)} />
         </BtnRow>
         <T muted size={12.5}>The code lets a phone read and change all business data, including Aadhaar numbers. Send it only to your manager, directly.</T>
         <BtnRow>

@@ -2,7 +2,7 @@
 // It receives the app's data and writes one tab per table. The secret key stops anyone else
 // who finds the web-app link from writing to the sheet.
 export function sheetsScript(secret) {
-  return `// Regal Music Manager – receives data from the app and writes it into this Google Sheet.
+  return `// DJ Khata – receives data from the app and writes it into this Google Sheet.
 // Paste all of this into Extensions → Apps Script, then Deploy → New deployment → Web app.
 const SECRET = '${secret}';
 

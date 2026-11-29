@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Regal Music Manager",
+    "name": "DJ Khata",
     "slug": "regal-music-manager",
     "version": "1.0.3",
     "orientation": "portrait",
@@ -15,7 +15,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-background.png",
-        "backgroundColor": "#3a1fb8"
+        "backgroundColor": "#8e0d22"
       },
       "versionCode": 4,
       "permissions": [
@@ -50,7 +50,7 @@
           "image": "./assets/splash-icon.png",
           "imageWidth": 220,
           "resizeMode": "contain",
-          "backgroundColor": "#3a1fb8"
+          "backgroundColor": "#8e0d22"
         }
       ]
     ],

@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>DJ Khata Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;700&display=swap">
+<style>
+/* DJ Khata admin panel: clean table with a "Needs attention" band. One file, no outside scripts. */
+:root {
+  --bg: #ffffff; --soft-bg: #fbf9f8; --ink: #1d1418; --soft: #6e6268; --line: #ece6e8; --row: #f3eef0; --chip: #f3ecee;
+  --brand: #a5132b; --brand-deep: #7d0a1f; --brand-tint: #fbeef0; --brand-face: #f6e3e6; --gold: #f4b13b;
+  --good: #0e6b44; --good-bg: #dcf3e8; --good-soft: #f5fbf8; --good-edge: #cdeadb;
+  --warn: #8a5200; --warn-bg: #fff1d6; --warn-soft: #fffaf0; --warn-edge: #f3e1b8; --warn-dot: #c27a00;
+  --bad: #b42318; --bad-bg: #fde7e5; --bad-soft: #fff5f4; --bad-edge: #f6d3cf;
+  --wa: #0b7a40; --wa-bg: #e3f6ec;
+  --font: Inter, "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 var(--font) }
+button, input, textarea, select { font: inherit; color: inherit }
+a { color: var(--brand) } a:hover { color: var(--brand-deep) }
+[hidden] { display: none !important }
+button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible, a:focus-visible, .row:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px }
+
+/* Buttons and fields */
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 10px; height: 40px; padding: 0 14px; font-weight: 700; cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; gap: 6px; text-decoration: none; color: var(--ink) }
+.btn:hover { background: var(--soft-bg) }
+.btn.primary { background: var(--brand); border-color: var(--brand); color: #fff }
+.btn.primary:hover { background: var(--brand-deep) }
+.btn.danger { color: var(--bad); border-color: #f3c9c4 }
+.btn.wa { background: var(--wa-bg); border-color: var(--wa-bg); color: var(--wa) }
+.btn.small { height: 32px; padding: 0 10px; font-size: 12.5px; border-radius: 8px }
+.btn[disabled] { opacity: .55; cursor: default }
+label.f { display: grid; gap: 4px; font-size: 12.5px; font-weight: 700; color: var(--soft) }
+input, textarea, select { width: 100%; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 9px 11px; font-weight: 500 }
+textarea { min-height: 64px; resize: vertical }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px }
+.msg { padding: 10px 12px; border-radius: 10px; font-weight: 600 }
+.msg.err { background: var(--bad-bg); color: var(--bad) }
+.msg.ok { background: var(--good-bg); color: var(--good) }
+.note { color: var(--soft); font-size: 12.5px }
+
+/* Top bar */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 18px; padding: 0 28px; min-height: 64px; border-bottom: 1px solid var(--line); background: #fff; position: sticky; top: 0; z-index: 5 }
+.brand { display: flex; align-items: center; gap: 10px }
+.mark { width: 34px; height: 34px; border-radius: 9px; background: var(--brand); color: var(--gold); display: grid; place-items: center; font: 700 14px var(--display) }
+.brand b { font: 700 17px var(--display) }
+.tabs { display: flex; gap: 4px }
+.tabs button { border: 0; background: none; padding: 21px 12px 18px; border-bottom: 3px solid transparent; color: var(--soft); font-weight: 600; cursor: pointer }
+.tabs button[aria-selected="true"] { border-color: var(--brand); color: var(--ink); font-weight: 700 }
+.who { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--soft); font-size: 13px }
+
+/* Figures strip */
+.figs { display: grid; grid-template-columns: minmax(280px, 2fr) repeat(4, minmax(120px, 1fr)); border-bottom: 1px solid var(--line); background: var(--soft-bg) }
+.fig { padding: 12px 20px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); min-width: 0 }
+.fig .l { color: var(--soft); font-size: 12px; font-weight: 700 }
+.fig .v { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap }
+.fig .v b { font: 700 26px var(--display); font-variant-numeric: tabular-nums }
+.fig .v span { font-size: 12px; font-weight: 700 }
+.fig.wide { grid-row: span 2; display: flex; flex-direction: column; justify-content: center }
+@media (max-width: 900px) { .figs { grid-template-columns: repeat(2, minmax(0, 1fr)) } .fig.wide { grid-column: span 2; grid-row: auto } }
+.spark { display: grid; grid-template-columns: repeat(30, minmax(0, 1fr)); gap: 2px; align-items: end; height: 34px; margin-top: 6px }
+.spark i { display: block; background: var(--brand); border-radius: 2px 2px 0 0; min-height: 2px }
+.spark i.z { background: #e4dcdf }
+.spark-axis { display: flex; justify-content: space-between; color: var(--soft); font-size: 10.5px; margin-top: 2px }
+
+/* Needs attention */
+.attn { padding: 14px 28px 16px; border-bottom: 1px solid var(--line); display: grid; gap: 10px }
+.attn-head { display: flex; align-items: baseline; gap: 10px }
+.attn-head h2 { margin: 0; font-size: 15px }
+.count { background: var(--bad-bg); color: var(--bad); border-radius: 99px; padding: 1px 9px; font-size: 12px; font-weight: 800 }
+.attn-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px }
+.attn-card { display: flex; align-items: center; gap: 10px; border-radius: 12px; padding: 10px 12px; border: 1px solid; min-width: 0 }
+.attn-card .dot { width: 9px; height: 9px; border-radius: 50%; flex: none }
+.attn-card .t { flex: 1; min-width: 0 }
+.attn-card .t b { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.attn-card .t span { color: #5d5158; font-size: 12.5px }
+.attn-card.bad { background: var(--bad-soft); border-color: var(--bad-edge) } .attn-card.bad .dot { background: var(--bad) }
+.attn-card.warn { background: var(--warn-soft); border-color: var(--warn-edge) } .attn-card.warn .dot { background: var(--warn-dot) }
+.attn-card.good { background: var(--good-soft); border-color: var(--good-edge) } .attn-card.good .dot { background: var(--good) }
+.attn-card.idle { background: var(--soft-bg); border-color: var(--line) } .attn-card.idle .dot { background: var(--soft) }
+
+/* Split: list + detail */
+.split { display: flex; flex-wrap: wrap; align-items: stretch }
+.list { flex: 999 1 600px; min-width: 0; border-right: 1px solid var(--line) }
+.tools { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 14px 24px 10px }
+.search { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; height: 40px; flex: 1 1 240px; background: #fff }
+.search input { border: 0; padding: 0; outline: 0 }
+.sort { display: flex; align-items: center; gap: 6px; color: var(--soft); font-size: 13px }
+.sort select { height: 40px; width: auto; padding: 0 10px }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; padding: 0 24px 12px }
+.chips button { border: 1px solid var(--line); background: #fff; border-radius: 99px; padding: 5px 12px; font-size: 12.5px; font-weight: 700; cursor: pointer }
+.chips button[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff }
+.table { overflow-x: auto }
+.thead, .row { display: grid; grid-template-columns: minmax(220px, 2.3fr) minmax(110px, 1.1fr) minmax(70px, .8fr) minmax(70px, .8fr) minmax(100px, 1fr); gap: 12px; padding: 10px 24px; align-items: center; min-width: 640px }
+.thead { border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); color: var(--soft); font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase }
+.row { border: 0; border-bottom: 1px solid var(--row); background: #fff; width: 100%; text-align: left; cursor: pointer }
+.row:hover { background: var(--soft-bg) }
+.row[aria-current="true"] { background: var(--brand-tint); box-shadow: inset 3px 0 0 var(--brand) }
+.row .n { font-weight: 700 }
+.row .s { color: var(--soft); font-size: 12.5px }
+.row .num { font-variant-numeric: tabular-nums }
+.cr { font-weight: 800; font-variant-numeric: tabular-nums }
+.cr.out { color: var(--bad) } .cr.low { color: var(--warn) } .cr.ok { color: var(--good) }
+.tag { font-size: 11px; font-weight: 800; border-radius: 99px; padding: 1px 7px; margin-left: 6px; vertical-align: 1px }
+.tag.blocked { background: var(--bad-bg); color: var(--bad) }
+.list-foot { display: flex; justify-content: space-between; align-items: center; padding: 12px 24px; color: var(--soft); font-size: 13px }
+.empty { padding: 28px 24px; color: var(--soft) }
+
+/* Detail */
+.detail { flex: 1 1 400px; min-width: 0; padding: 20px 24px 32px; background: var(--soft-bg); display: grid; gap: 16px; align-content: start }
+.d-head { display: flex; gap: 12px; align-items: flex-start }
+.face { width: 48px; height: 48px; border-radius: 12px; background: var(--brand-face); color: var(--brand); display: grid; place-items: center; font-weight: 800; font-size: 17px; flex: none }
+.d-head h2 { margin: 0; font: 700 21px var(--display); overflow-wrap: anywhere }
+.pills { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px }
+.pill { border-radius: 99px; padding: 2px 9px; font-size: 12px; font-weight: 800 }
+.pill.ok { background: var(--good-bg); color: var(--good) } .pill.warn { background: var(--warn-bg); color: var(--warn) } .pill.bad { background: var(--bad-bg); color: var(--bad) } .pill.src { background: #efe9eb; color: #5d5158; font-weight: 700 }
+dl.info { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); gap: 7px 12px; font-size: 13.5px }
+dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; overflow-wrap: anywhere }
+.boxes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px }
+.box { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 9px 12px }
+.box b { display: block; font: 700 20px var(--display); font-variant-numeric: tabular-nums }
+.box span { color: var(--soft); font-size: 11.5px; font-weight: 700 }
+.box.big b { color: var(--brand) }
+.acts { display: flex; gap: 8px; flex-wrap: wrap }
+.acts .btn.primary { flex: 1 1 150px }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px }
+.panel h3 { margin: 0; font-size: 14px }
+.sec { display: grid; gap: 4px }
+.sec h3 { margin: 0 0 2px; font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--soft) }
+.li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 13px }
+.li .t { min-width: 0; overflow-wrap: anywhere }
+.li small { display: block; color: var(--soft) }
+.plus { color: var(--good); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap }
+.minus { color: var(--soft); font-weight: 800; font-variant-numeric: tabular-nums; white-space: nowrap }
+.share { background: var(--warn-bg); border-radius: 12px; padding: 12px; display: grid; gap: 8px }
+.share pre { margin: 0; white-space: pre-wrap; font: 600 13px/1.5 ui-monospace, Consolas, monospace }
+.quick { display: flex; gap: 6px; flex-wrap: wrap }
+.no-sel { text-align: center; color: var(--soft); padding: 60px 10px; display: grid; gap: 8px; justify-items: center }
+
+/* Settings tab and sign-in */
+.page { max-width: 760px; margin: 28px auto; padding: 0 16px; display: grid; gap: 16px }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 20px; display: grid; gap: 14px }
+.card h2 { margin: 0; font: 700 20px var(--display) }
+.signin { max-width: 380px; margin: 10vh auto 0; padding: 0 16px }
+#flash { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 32px) }
+@media (max-width: 720px) {
+  .top { padding: 0 16px } .fig { padding: 12px 16px } .attn { padding: 12px 16px } .tools, .chips, .list-foot { padding-left: 16px; padding-right: 16px }
+  .thead, .row { padding-left: 16px; padding-right: 16px } .detail { padding: 18px 16px }
+  .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+}
+</style>
+</head>
+<body>
+<div id="flash" aria-live="polite"></div>
+
+<!-- Project settings: only needed if they are not written into this file. -->
+<div class="page" id="setup" hidden>
+  <div class="card">
+    <h2>Connect your Supabase project</h2>
+    <p class="note" style="margin:0">Supabase → Project Settings → API. Both values are public; they are saved in this browser only.</p>
+    <div class="grid2">
+      <label class="f">Project URL<input id="cfgUrl" placeholder="https://xxxx.supabase.co" autocomplete="off"></label>
+      <label class="f">Publishable (anon) key<input id="cfgKey" placeholder="sb_publishable_…" autocomplete="off"></label>
+    </div>
+    <div><button class="btn primary" id="cfgSave">Save</button></div>
+  </div>
+</div>
+
+<form class="signin" id="loginForm" hidden>
+  <div class="card">
+    <div class="brand"><div class="mark">DJ</div><b>DJ Khata Admin</b></div>
+    <label class="f">Email<input id="email" type="email" autocomplete="username" required></label>
+    <label class="f">Password<input id="password" type="password" autocomplete="current-password" required></label>
+    <div id="loginMsg"></div>
+    <button class="btn primary" type="submit" id="loginBtn">Log in</button>
+    <p class="note" style="margin:0">Only logins listed as admins in your Supabase project can use this page.</p>
+  </div>
+</form>
+
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><div class="mark">DJ</div><b>DJ Khata Admin</b></div>
+    <nav class="tabs" role="tablist" aria-label="Sections">
+      <button role="tab" id="tabBiz" aria-selected="true">Businesses</button>
+      <button role="tab" id="tabPay" aria-selected="false">Price &amp; payment</button>
+    </nav>
+    <div class="who"><span id="whoName"></span><button class="btn small" id="refresh" title="Load the latest numbers">Refresh</button><button class="btn small" id="logout">Log out</button></div>
+  </header>
+
+  <section id="viewBiz">
+    <div class="figs" id="figs"></div>
+    <section class="attn" id="attn" aria-label="Needs attention"></section>
+    <div class="split">
+      <section class="list" aria-label="Businesses">
+        <div class="tools">
+          <label class="search">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6e6268" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></svg>
+            <input id="search" aria-label="Search" placeholder="Search business, owner, mobile or username">
+          </label>
+          <label class="sort">Sort
+            <select id="sort"><option value="new">Newest sign-ups</option><option value="active">Last active</option><option value="credits">Fewest credits</option><option value="bookings">Most bookings</option><option value="name">Name A–Z</option></select>
+          </label>
+          <button class="btn primary" id="newBtn">+ New business</button>
+        </div>
+        <div class="chips" id="chips" role="group" aria-label="Filter"></div>
+        <div class="table">
+          <div class="thead"><span>Business</span><span>Joined</span><span>Credits</span><span>Bookings</span><span>Last active</span></div>
+          <div id="rows"></div>
+        </div>
+        <div class="list-foot" id="listFoot"></div>
+      </section>
+      <aside class="detail" id="detail" aria-label="Selected business"></aside>
+    </div>
+  </section>
+
+  <section id="viewPay" hidden>
+    <div class="page">
+      <form class="card" id="setForm">
+        <h2>Price &amp; payment</h2>
+        <p class="note" style="margin:0">Shown in the app on the sign-up and Buy credits screens.</p>
+        <div class="grid2">
+          <label class="f">Free credits for new sign-ups<input name="free_credits" type="number" min="0" max="1000" required></label>
+          <label class="f">Price for 1 credit (₹)<input name="price_per_credit" type="number" min="0" step="0.5" required></label>
+          <label class="f">Packs (credits, comma separated)<input name="packs" placeholder="10, 25, 50, 100" required></label>
+          <label class="f">Your UPI ID (businesses pay here)<input name="upi_id" placeholder="yourname@okaxis" autocomplete="off"></label>
+          <label class="f">Name shown in the UPI app<input name="payee_name" placeholder="DJ Khata"></label>
+          <label class="f">Your WhatsApp number (payment proof)<input name="whatsapp" placeholder="10-digit mobile"></label>
+        </div>
+        <label class="f">Note on the Buy credits screen<input name="note" maxlength="300" placeholder="Credits are added within 2 hours, 9 am to 9 pm."></label>
+        <div class="panel" style="background: var(--soft-bg)">
+          <h3>Online payment with Razorpay</h3>
+          <label style="display:flex;gap:10px;align-items:flex-start;font-weight:600"><input type="checkbox" name="online_payments" style="width:auto;margin-top:3px"> <span>Let businesses pay online (UPI, card, net banking). Credits are added automatically when the payment succeeds.</span></label>
+          <div id="rzpStatus" class="note"></div>
+        </div>
+        <div id="setPreview" class="note"></div>
+        <div><button class="btn primary" type="submit" id="setSave">Save</button></div>
+      </form>
+    </div>
+  </section>
+</div>
+
+<script>
+(function () {
+  // ---- Your Supabase project (public values) ----
+  var SUPABASE_URL = 'https://kwtgwvepdeupbqdljjog.supabase.co';
+  var SUPABASE_ANON_KEY = 'sb_publishable_FDI-tw5sM6MMRrzRq2HOEw_ZinmebG_';
+  var DAY = 86400000;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var store = {
+    get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set: function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem(k); } catch (e) {} },
+  };
+  var cfg = { url: SUPABASE_URL || store.get('djk.admin.url') || '', key: SUPABASE_ANON_KEY || store.get('djk.admin.key') || '' };
+  var session = null;
+  var data = [], stats = {}, settings = {}, razorpay = {};
+  var ui = { filter: 'all', selected: null, limit: 50, panel: null, share: null };
+  var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+  function show(id, on) { $(id).hidden = !on; }
+  var flashTimer;
+  function flash(text, kind) {
+    clearTimeout(flashTimer);
+    $('flash').innerHTML = text ? '<div class="msg ' + (kind || 'ok') + '">' + esc(text) + '</div>' : '';
+    if (text) flashTimer = setTimeout(function () { $('flash').innerHTML = ''; }, kind === 'err' ? 8000 : 4000);
+  }
+  function ago(t) {
+    if (!t) return 'never';
+    var s = (Date.now() - new Date(t).getTime()) / 1000;
+    if (s < 90) return 'just now';
+    if (s < 3600) return Math.round(s / 60) + ' min ago';
+    if (s < 86400) return Math.round(s / 3600) + ' h ago';
+    if (s < 2 * 86400) return 'yesterday';
+    return Math.round(s / 86400) + ' days ago';
+  }
+  function day(t) { return t ? new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : ''; }
+  function dayTime(t) { return t ? new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''; }
+  function initials(name) { return String(name || '?').split(/\s+/).filter(Boolean).map(function (w) { return w[0]; }).join('').slice(0, 2).toUpperCase(); }
+  function makePassword() {
+    var chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    var a = new Uint32Array(10); crypto.getRandomValues(a);
+    return Array.prototype.map.call(a, function (n) { return chars[n % chars.length]; }).join('');
+  }
+  function waLink(mobile, text) {
+    var d = String(mobile || '').replace(/\D/g, '');
+    if (d.length === 11 && d[0] === '0') d = d.slice(1);
+    if (d.length === 10) d = '91' + d;
+    return d.length >= 11 ? 'https://wa.me/' + d + '?text=' + encodeURIComponent(text || '') : '';
+  }
+  var st = function (b) { return stats[b.id] || {}; };
+  var lastActive = function (b) { return st(b).last_active || null; };
+  var credits = function (b) { return b.credits || 0; };
+  var crClass = function (n) { return n <= 0 ? 'out' : n <= 3 ? 'low' : 'ok'; };
+  // Inactive: joined over 7 days ago and not used in the last 7 days (brand-new sign-ups don't count).
+  var inactive = function (b) { var t = lastActive(b); if (Date.now() - new Date(b.created_at).getTime() <= 7 * DAY) return false; return !t || Date.now() - new Date(t).getTime() > 7 * DAY; };
+
+  // ---- Supabase calls ----
+  async function auth(path, body) {
+    var res = await fetch(cfg.url.replace(/\/+$/, '') + '/auth/v1/' + path, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    var d = await res.json().catch(function () { return {}; });
+    return { ok: res.ok, status: res.status, data: d };
+  }
+  function saveSession(d) {
+    session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600), email: (d.user && d.user.email) || (session && session.email) };
+    store.set('djk.admin.session', JSON.stringify(session));
+  }
+  async function token() {
+    if (session && session.expires_at - 60 > Date.now() / 1000) return session.access_token;
+    if (!session) return null;
+    var r = await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+    if (!r.ok) { logout(); return null; }
+    saveSession(r.data);
+    return session.access_token;
+  }
+  async function admin(action, extra) {
+    var t = await token();
+    if (!t) throw new Error('Please log in again.');
+    var res = await fetch(cfg.url.replace(/\/+$/, '') + '/functions/v1/admin', {
+      method: 'POST', headers: { apikey: cfg.key, Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ action: action }, extra || {})),
+    });
+    var d = await res.json().catch(function () { return {}; });
+    if (!res.ok) throw new Error(d.error || d.message || ('The server answered ' + res.status + '. Is the "admin" Edge Function deployed?'));
+    return d;
+  }
+
+  // ---- Start, log in, load ----
+  function start() {
+    if (!cfg.url || !cfg.key) { show('setup', true); $('cfgUrl').value = cfg.url; $('cfgKey').value = cfg.key; return; }
+    show('setup', false);
+    try { session = JSON.parse(store.get('djk.admin.session') || 'null'); } catch (e) { session = null; }
+    if (session) enter(); else { show('loginForm', true); show('app', false); }
+  }
+  async function enter() {
+    show('loginForm', false);
+    show('app', true);
+    $('whoName').textContent = session.email || '';
+    await load();
+  }
+  function logout() {
+    store.del('djk.admin.session');
+    session = null;
+    show('app', false); show('loginForm', true);
+  }
+  async function load() {
+    try {
+      var d = await admin('list');
+      data = d.businesses || [];
+      stats = {};
+      (d.stats || []).forEach(function (x) { stats[x.business_id] = x; });
+      settings = d.settings || {};
+      razorpay = d.razorpay || {};
+      if (ui.selected && !data.some(function (b) { return b.id === ui.selected; })) ui.selected = null;
+      render();
+    } catch (e) {
+      if (/not an admin|log in/i.test(e.message)) { logout(); $('loginMsg').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; return; }
+      flash(e.message, 'err');
+    }
+  }
+
+  // ---- Businesses view ----
+  function filters() {
+    var weekAgo = Date.now() - 7 * DAY;
+    return [
+      ['all', 'All', function () { return true; }],
+      ['attention', 'Needs attention', function (b) { return !!attentionOf(b); }],
+      ['new', 'New this week', function (b) { return new Date(b.created_at).getTime() >= weekAgo; }],
+      ['app', 'Signed up in app', function (b) { return b.source === 'signup'; }],
+      ['out', 'Out of credits', function (b) { return !b.blocked && credits(b) <= 0; }],
+      ['low', 'Low credits', function (b) { return !b.blocked && credits(b) > 0 && credits(b) <= 3; }],
+      ['idle', 'Inactive 7+ days', function (b) { return !b.blocked && inactive(b); }],
+      ['blocked', 'Blocked', function (b) { return b.blocked; }],
+    ];
+  }
+  // Why a business needs you now, most urgent first: out of credits, low, new today, gone quiet.
+  function attentionOf(b) {
+    if (b.blocked) return null;
+    var n = credits(b), s = st(b);
+    if (n <= 0) return { kind: 'bad', rank: 0, why: '0 credits · ' + (s.bookings || 0) + ' bookings so far', action: 'credits' };
+    if (n <= 3) return { kind: 'warn', rank: 1, why: n + ' credit' + (n === 1 ? '' : 's') + ' left', action: 'remind' };
+    if (Date.now() - new Date(b.created_at).getTime() < DAY) return { kind: 'good', rank: 2, why: 'New today · ' + n + ' credits', action: 'hello' };
+    if ((s.bookings || 0) > 0 && inactive(b)) return { kind: 'idle', rank: 3, why: 'No use for 7+ days · ' + s.bookings + ' bookings', action: 'hello' };
+    return null;
+  }
+
+  function render() {
+    renderFigs();
+    renderAttention();
+    renderList();
+    renderDetail();
+  }
+
+  function renderFigs() {
+    var startToday = new Date(); startToday.setHours(0, 0, 0, 0);
+    var t0 = startToday.getTime();
+    var since = function (ms) { return data.filter(function (b) { return new Date(b.created_at).getTime() >= ms; }).length; };
+    var weekStart = t0 - ((startToday.getDay() + 6) % 7) * DAY;
+    var monthStart = new Date(startToday.getFullYear(), startToday.getMonth(), 1).getTime();
+    var sum = function (k) { return data.reduce(function (a, b) { return a + (Number(st(b)[k]) || 0); }, 0); };
+    var self = data.filter(function (b) { return b.source === 'signup'; }).length;
+    var active = data.filter(function (b) { var t = lastActive(b); return t && Date.now() - new Date(t).getTime() <= 7 * DAY; }).length;
+    var out = data.filter(function (b) { return !b.blocked && credits(b) <= 0; }).length;
+    var blocked = data.filter(function (b) { return b.blocked; }).length;
+    var days = [];
+    for (var i = 29; i >= 0; i--) { var from = t0 - i * DAY; days.push({ from: from, n: data.filter(function (b) { var t = new Date(b.created_at).getTime(); return t >= from && t < from + DAY; }).length }); }
+    var top = Math.max.apply(null, days.map(function (d) { return d.n; }).concat([1]));
+    var dd = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+    var spark = '<div class="spark" role="img" aria-label="Sign-ups per day for the last 30 days">' + days.map(function (d) {
+      return '<i class="' + (d.n ? '' : 'z') + '" style="height:' + Math.max(2, Math.round(d.n / top * 34)) + 'px" title="' + dd(d.from) + ': ' + d.n + ' sign-up' + (d.n === 1 ? '' : 's') + '"></i>';
+    }).join('') + '</div><div class="spark-axis"><span>' + dd(days[0].from) + '</span><span>Today</span></div>';
+    var fig = function (label, value, note, color, extra, wide) {
+      return '<div class="fig' + (wide ? ' wide' : '') + '"><div class="l">' + label + '</div><div class="v"><b>' + value + '</b>' + (note ? '<span style="color:' + (color || 'var(--soft)') + '">' + esc(note) + '</span>' : '') + '</div>' + (extra || '') + '</div>';
+    };
+    $('figs').innerHTML =
+      fig('Total sign-ups', data.length, self + ' in app · ' + (data.length - self) + ' by you', null, spark, true) +
+      fig('New today', since(t0)) +
+      fig('This week', since(weekStart)) +
+      fig('This month', since(monthStart)) +
+      fig('Active (7 days)', active, data.length ? Math.round(active / data.length * 100) + '%' : '') +
+      fig('Credits sold', sum('bought'), null) +
+      fig('Bookings made', sum('bookings')) +
+      fig('Out of credits', out, out ? 'need top-up' : '', 'var(--bad)') +
+      fig('Blocked', blocked);
+  }
+
+  function renderAttention() {
+    var items = data.map(function (b) { return { b: b, a: attentionOf(b) }; }).filter(function (x) { return x.a; })
+      .sort(function (x, y) { return x.a.rank - y.a.rank || (st(y.b).bookings || 0) - (st(x.b).bookings || 0); });
+    if (!items.length) { $('attn').innerHTML = '<div class="attn-head"><h2>Needs attention</h2><span class="note">Nothing right now. Every active business has credits.</span></div>'; return; }
+    var btn = function (x) {
+      var b = x.b, a = x.a;
+      if (a.action === 'credits') return '<button class="btn small primary" data-attn="credits" data-id="' + esc(b.id) + '">+ Add credits</button>';
+      var text = a.action === 'remind'
+        ? 'Hello ' + (b.owner_name || '') + ', your DJ Khata account (' + b.name + ') has ' + credits(b) + ' booking credit' + (credits(b) === 1 ? '' : 's') + ' left. Open the app → Business details → Buy credits to top up.'
+        : 'Hello ' + (b.owner_name || '') + ', thank you for using DJ Khata for ' + b.name + '. Message me here if you need any help.';
+      var link = waLink(b.phone, text);
+      return link ? '<a class="btn small wa" target="_blank" rel="noopener" href="' + esc(link) + '">' + (a.action === 'remind' ? 'Remind' : 'Say hello') + '</a>' : '<button class="btn small" data-attn="open" data-id="' + esc(b.id) + '">Open</button>';
+    };
+    $('attn').innerHTML = '<div class="attn-head"><h2>Needs attention</h2><span class="count">' + items.length + '</span>' +
+      (items.length > 4 ? '<button class="btn small" style="margin-left:auto" data-attn="all">See all ' + items.length + '</button>' : '') + '</div>' +
+      '<div class="attn-list">' + items.slice(0, 4).map(function (x) {
+        return '<div class="attn-card ' + x.a.kind + '"><span class="dot" aria-hidden="true"></span><div class="t"><b>' + esc(x.b.name) + '</b><span>' + esc(x.a.why) + '</span></div>' + btn(x) + '</div>';
+      }).join('') + '</div>';
+  }
+
+  function visibleRows() {
+    var q = $('search').value.trim().toLowerCase();
+    var f = filters().find(function (x) { return x[0] === ui.filter; }) || filters()[0];
+    var order = {
+      new: function (a, b) { return new Date(b.created_at) - new Date(a.created_at); },
+      active: function (a, b) { return new Date(lastActive(b) || 0) - new Date(lastActive(a) || 0); },
+      credits: function (a, b) { return credits(a) - credits(b); },
+      bookings: function (a, b) { return (st(b).bookings || 0) - (st(a).bookings || 0); },
+      name: function (a, b) { return String(a.name).localeCompare(String(b.name)); },
+    }[$('sort').value];
+    return data.filter(f[2]).filter(function (b) {
+      if (!q) return true;
+      return [b.name, b.owner_name, b.phone, b.notes].concat((b.accounts || []).map(function (a) { return a.username; })).join(' ').toLowerCase().indexOf(q) >= 0;
+    }).sort(order);
+  }
+
+  function renderList() {
+    $('chips').innerHTML = filters().map(function (f) {
+      var n = data.filter(f[2]).length;
+      return '<button data-filter="' + f[0] + '" aria-pressed="' + (ui.filter === f[0]) + '">' + f[1] + ' · ' + n + '</button>';
+    }).join('');
+    var rows = visibleRows();
+    if (!rows.length) {
+      $('rows').innerHTML = '<div class="empty">' + (data.length ? 'No business matches. Clear the search or choose another filter.' : 'No businesses yet. They appear here when someone signs up in the app, or use “+ New business”.') + '</div>';
+      $('listFoot').innerHTML = '';
+      return;
+    }
+    $('rows').innerHTML = rows.slice(0, ui.limit).map(function (b) {
+      var n = credits(b);
+      return '<button class="row" data-sel="' + esc(b.id) + '" aria-current="' + (ui.selected === b.id) + '">' +
+        '<span><span class="n">' + esc(b.name) + '</span>' + (b.blocked ? '<span class="tag blocked">Blocked</span>' : '') + '<span class="s" style="display:block">' + esc([b.owner_name, b.phone].filter(Boolean).join(' · ') || '—') + '</span></span>' +
+        '<span class="s">' + esc(day(b.created_at)) + '</span>' +
+        '<span class="cr ' + crClass(n) + '">' + n + '</span>' +
+        '<span class="num">' + (st(b).bookings || 0) + '</span>' +
+        '<span class="s">' + esc(ago(lastActive(b))) + '</span></button>';
+    }).join('');
+    $('listFoot').innerHTML = '<span>Showing ' + Math.min(ui.limit, rows.length) + ' of ' + rows.length + '</span>' + (rows.length > ui.limit ? '<button class="btn small" data-more>Show more</button>' : '');
+  }
+
+  function renderDetail() {
+    var b = data.find(function (x) { return x.id === ui.selected; });
+    if (ui.panel && ui.panel.kind === 'new') { $('detail').innerHTML = newBusinessPanel(); bindPanel(); return; }
+    if (!b) {
+      $('detail').innerHTML = '<div class="no-sel"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#b9aeb3" stroke-width="1.6" aria-hidden="true"><path d="M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6"></path></svg><b>Select a business</b><span>Its owner, mobile, credits, bookings, phones and credit history show here.</span></div>';
+      return;
+    }
+    var n = credits(b), s = st(b);
+    var status = b.blocked ? '<span class="pill bad">Blocked</span>' : n <= 0 ? '<span class="pill bad">No credits</span>' : n <= 3 ? '<span class="pill warn">Low credits</span>' : '<span class="pill ok">Active</span>';
+    var src = '<span class="pill src">' + (b.source === 'signup' ? 'Signed up in the app' : 'Added by you') + '</span>';
+    var wa = waLink(b.phone, 'Hello ' + (b.owner_name || '') + ', this is DJ Khata.');
+    var logins = (b.accounts || []);
+    var html =
+      '<div class="d-head"><div class="face">' + esc(initials(b.name)) + '</div><div style="flex:1;min-width:0"><h2>' + esc(b.name) + '</h2><div class="pills">' + status + src + '</div></div>' +
+      '<button class="btn small" data-act="close" aria-label="Close details">✕</button></div>' +
+      '<dl class="info">' +
+        '<dt>Owner</dt><dd>' + esc(b.owner_name || '—') + '</dd>' +
+        '<dt>Mobile</dt><dd>' + (b.phone ? esc(b.phone) + (wa ? ' · <a target="_blank" rel="noopener" href="' + esc(wa) + '">WhatsApp</a>' : '') : '—') + '</dd>' +
+        '<dt>Username</dt><dd>' + esc(logins.map(function (a) { return a.username; }).join(', ') || '—') + '</dd>' +
+        '<dt>Joined</dt><dd>' + esc(dayTime(b.created_at)) + '</dd>' +
+        (b.notes ? '<dt>Notes</dt><dd>' + esc(b.notes) + '</dd>' : '') +
+      '</dl>' +
+      '<div class="boxes">' + [['Credits left', n, true], ['Bookings made', s.bookings || 0], ['Credits bought', s.bought || 0], ['Free credits', s.free || 0], ['Deleted in 24 h', s.refunds || 0], ['Last active', ago(s.last_active)]]
+        .map(function (x) { return '<div class="box' + (x[2] ? ' big' : '') + '"><b>' + esc(x[1]) + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
+      '<div class="acts">' +
+        '<button class="btn primary" data-act="credits">+ Add credits</button>' +
+        '<button class="btn" data-act="adjust">Correct</button>' +
+        (logins.length ? '<button class="btn" data-act="reset" data-user="' + esc(logins[0].user_id) + '" data-name="' + esc(logins[0].username) + '">Reset password</button>' : '') +
+        '<button class="btn" data-act="edit">Edit</button>' +
+        (b.blocked ? '<button class="btn primary" data-act="unblock">Unblock</button>' : '<button class="btn danger" data-act="block">Block</button>') +
+      '</div>' +
+      '<div id="panel"></div>' +
+      '<div class="sec"><h3>Credit history</h3>' + ((b.credit_log || []).length ? b.credit_log.map(function (l) {
+        var what = { topup: 'Top-up', free: 'Free', booking: 'Booking', refund: 'Refund (deleted in 24 h)', adjust: 'Correction' }[l.reason] || l.reason;
+        return '<div class="li"><span class="t">' + esc(what + (l.note ? ' · ' + l.note : '')) + ' <span class="note">· ' + esc(ago(l.created_at)) + '</span></span><span class="' + (l.change > 0 ? 'plus' : 'minus') + '">' + (l.change > 0 ? '+' : '−') + Math.abs(l.change) + ' → ' + l.balance + '</span></div>';
+      }).join('') : '<div class="li note">No credit changes yet.</div>') + '</div>' +
+      ((b.payments || []).length ? '<div class="sec"><h3>Online payments</h3>' + b.payments.map(function (p) {
+        var label = { paid: ['Paid', 'ok'], created: ['Not finished', 'warn'], expired: ['Expired', 'src'], cancelled: ['Cancelled', 'src'], failed: ['Failed', 'bad'] }[p.status] || [p.status, 'src'];
+        return '<div class="li"><span class="t"><b>₹' + esc(String(p.amount_paise / 100)) + ' · ' + esc(p.credits) + ' credits</b><small>' + esc(dayTime(p.paid_at || p.created_at)) + (p.razorpay_payment_id ? ' · ' + esc(p.razorpay_payment_id) : '') + '</small></span><span class="pill ' + label[1] + '">' + label[0] + '</span></div>';
+      }).join('') + '</div>' : '') +
+      '<div class="sec"><h3>Logins · ' + logins.length + '</h3>' + (logins.map(function (a) {
+        return '<div class="li"><span class="t"><b>' + esc(a.username) + '</b><small>Since ' + esc(day(a.created_at)) + '</small></span><span class="quick"><button class="btn small" data-act="reset" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Reset password</button><button class="btn small danger" data-act="dellogin" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Delete</button></span></div>';
+      }).join('') || '<div class="li note">No login. Add one so the business can log in.</div>') +
+      '<div><button class="btn small" data-act="addlogin">+ Add login</button></div></div>' +
+      '<div class="sec"><h3>Phones · ' + (b.devices || []).length + '</h3>' + ((b.devices || []).slice().sort(function (x, y) { return new Date(y.last_seen) - new Date(x.last_seen); }).map(function (d) {
+        return '<div class="li"><span class="t"><b>' + esc(d.device_name || 'Phone') + '</b><small>Last used ' + esc(ago(d.last_seen)) + ' · first ' + esc(day(d.first_seen)) + '</small></span><button class="btn small danger" data-act="deldevice" data-id="' + esc(d.id) + '" data-name="' + esc(d.device_name || 'this phone') + '">Remove</button></div>';
+      }).join('') || '<div class="li note">No phone has opened the app yet.</div>') + '</div>' +
+      '<div class="sec"><h3>Danger zone</h3><div class="li"><span class="t note">Deleting removes the business, its logins and phones. Data on their phones is not touched.</span><button class="btn small danger" data-act="delbiz">Delete business</button></div></div>';
+    $('detail').innerHTML = html;
+    if (ui.share && ui.share.id === b.id) shareBox($('panel'), b.name, ui.share.username, ui.share.password);
+    else if (ui.panel && ui.panel.id === b.id) openPanel(b, ui.panel.kind, ui.panel.extra);
+  }
+
+  // ---- Forms in the detail panel ----
+  function panelForm(title, inner, submit, onSubmit) {
+    $('panel').innerHTML = '<form class="panel"><h3>' + title + '</h3>' + inner + '<div class="quick"><button class="btn primary" type="submit">' + submit + '</button><button class="btn" type="button" data-cancel>Cancel</button></div><div data-msg></div></form>';
+    var f = $('panel').querySelector('form');
+    f.querySelector('[data-cancel]').onclick = function () { ui.panel = null; $('panel').innerHTML = ''; };
+    f.onsubmit = async function (e) {
+      e.preventDefault();
+      var btn = f.querySelector('[type=submit]'); btn.disabled = true;
+      try { await onSubmit(new FormData(f)); } catch (err) { f.querySelector('[data-msg]').innerHTML = '<div class="msg err">' + esc(err.message) + '</div>'; btn.disabled = false; }
+    };
+    var first = f.querySelector('input'); if (first) first.focus();
+    return f;
+  }
+  function openPanel(b, kind, extra) {
+    ui.panel = { id: b.id, kind: kind, extra: extra };
+    ui.share = null;
+    var done = async function (msg) { ui.panel = null; await load(); flash(msg); };
+    if (kind === 'credits') {
+      var price = Number(settings.price_per_credit) || 0;
+      var f = panelForm('Add credits to ' + esc(b.name),
+        '<div class="quick">' + (settings.packs || [10, 25, 50, 100]).map(function (n) { return '<button class="btn small" type="button" data-n="' + n + '">' + n + (price ? ' · ₹' + (n * price) : '') + '</button>'; }).join('') + '</div>' +
+        '<div class="grid2"><label class="f">Credits to add<input name="amount" type="number" min="1" max="100000" required value="25"></label><label class="f">Note (the payment)<input name="note" maxlength="300" placeholder="₹250 UPI on ' + esc(new Date().toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) + '"></label></div>',
+        'Add credits', async function (fd) { var n = Number(fd.get('amount')); await admin('add_credits', { id: b.id, amount: n, note: fd.get('note'), reason: 'topup' }); await done(n + ' credits added to ' + b.name + '.'); });
+      f.querySelectorAll('[data-n]').forEach(function (x) { x.onclick = function () { f.amount.value = x.getAttribute('data-n'); if (price && !f.note.value) f.note.placeholder = '₹' + (Number(x.getAttribute('data-n')) * price) + ' UPI'; }; });
+    }
+    if (kind === 'adjust') {
+      panelForm('Correct credits',
+        '<div class="grid2"><label class="f">Change (minus takes credits away)<input name="amount" type="number" min="-100000" max="100000" required placeholder="-5"></label><label class="f">Reason<input name="note" maxlength="300" required placeholder="Added by mistake"></label></div>',
+        'Save correction', async function (fd) { var n = Number(fd.get('amount')); await admin('add_credits', { id: b.id, amount: n, note: fd.get('note'), reason: 'adjust' }); await done('Credits for ' + b.name + ' corrected by ' + (n > 0 ? '+' : '') + n + '.'); });
+    }
+    if (kind === 'edit') {
+      panelForm('Edit details',
+        '<div class="grid2"><label class="f">Business name<input name="name" required value="' + esc(b.name) + '"></label><label class="f">Owner name<input name="owner_name" value="' + esc(b.owner_name || '') + '"></label><label class="f">Mobile<input name="phone" value="' + esc(b.phone || '') + '"></label></div>' +
+        '<label class="f">Notes (only you see these)<textarea name="notes">' + esc(b.notes || '') + '</textarea></label>',
+        'Save', async function (fd) { await admin('update_business', { id: b.id, name: fd.get('name'), owner_name: fd.get('owner_name'), phone: fd.get('phone'), notes: fd.get('notes') }); await done('Saved.'); });
+    }
+    if (kind === 'reset') {
+      panelForm('New password for ' + esc(extra.name),
+        '<label class="f">Password<input name="password" minlength="8" required value="' + makePassword() + '"></label>',
+        'Set password', async function (fd) { var pw = fd.get('password'); await admin('reset_password', { user_id: extra.user, password: pw }); ui.panel = null; ui.share = { id: b.id, username: extra.name, password: pw }; flash('Password changed.'); render(); });
+    }
+    if (kind === 'addlogin') {
+      panelForm('Add a login',
+        '<div class="grid2"><label class="f">Username<input name="username" required placeholder="manager.' + esc(String(b.name).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)) + '"></label><label class="f">Password<input name="password" minlength="8" required value="' + makePassword() + '"></label></div>',
+        'Add login', async function (fd) { var u = String(fd.get('username')).trim().toLowerCase(), pw = fd.get('password'); await admin('add_login', { business_id: b.id, username: u, password: pw }); ui.panel = null; ui.share = { id: b.id, username: u, password: pw }; await load(); flash('Login added.'); });
+    }
+  }
+
+  function newBusinessPanel() {
+    return '<form class="panel" id="newForm"><h3>New business</h3>' +
+      '<div class="grid2"><label class="f">Business name *<input name="name" required maxlength="120"></label><label class="f">Owner name<input name="owner_name" maxlength="120"></label>' +
+      '<label class="f">Mobile<input name="phone" maxlength="60"></label><label class="f">Free credits to start<input name="free_credits" type="number" min="0" max="1000" value="' + esc(settings.free_credits != null ? settings.free_credits : 5) + '"></label>' +
+      '<label class="f">Username *<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,39}" placeholder="ravanmusic" autocomplete="off"></label><label class="f">Password *<input name="password" required minlength="8" autocomplete="new-password" value="' + makePassword() + '"></label></div>' +
+      '<label class="f">Notes (only you see these)<textarea name="notes" maxlength="1000"></textarea></label>' +
+      '<div class="quick"><button class="btn primary" type="submit">Create business and login</button><button class="btn" type="button" data-cancel>Cancel</button></div><div data-msg></div></form>';
+  }
+  function bindPanel() {
+    var f = $('newForm');
+    f.querySelector('[data-cancel]').onclick = function () { ui.panel = null; renderDetail(); };
+    f.name.focus();
+    f.onsubmit = async function (e) {
+      e.preventDefault();
+      var fd = new FormData(f), btn = f.querySelector('[type=submit]');
+      var body = { name: fd.get('name'), owner_name: fd.get('owner_name'), phone: fd.get('phone'), notes: fd.get('notes'), free_credits: Number(fd.get('free_credits') || 0), username: String(fd.get('username')).trim().toLowerCase(), password: fd.get('password') };
+      btn.disabled = true;
+      try {
+        var r = await admin('create_business', body);
+        ui.panel = null; ui.selected = r.business_id; ui.share = { id: r.business_id, username: body.username, password: body.password };
+        await load();
+        flash(body.name + ' created.');
+      } catch (err) { f.querySelector('[data-msg]').innerHTML = '<div class="msg err">' + esc(err.message) + '</div>'; btn.disabled = false; }
+    };
+  }
+
+  // The login details to send to the business owner (shown once, after create, reset or a new login).
+  function shareBox(el, bizName, username, password) {
+    var text = 'DJ Khata login for ' + bizName + '\nUsername: ' + username + '\nPassword: ' + password + '\n\nInstall the DJ Khata app and log in with these details.';
+    var b = data.find(function (x) { return x.id === ui.selected; });
+    var wa = b ? waLink(b.phone, text) : '';
+    el.innerHTML = '<div class="share"><b>Send these login details to the business owner</b><pre>' + esc(text) + '</pre>' +
+      '<div class="quick"><button class="btn small primary" data-copy>Copy</button><a class="btn small wa" target="_blank" rel="noopener" href="' + esc(wa || 'https://wa.me/?text=' + encodeURIComponent(text)) + '">Send on WhatsApp</a><button class="btn small" data-done>Done</button></div>' +
+      '<span class="note">The password is not shown again. If it is lost, use Reset password.</span></div>';
+    el.querySelector('[data-copy]').onclick = function () {
+      var btn = this;
+      (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { btn.textContent = 'Copied'; }, function () { var r = document.createRange(); r.selectNodeContents(el.querySelector('pre')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Press Ctrl+C'; });
+    };
+    el.querySelector('[data-done]').onclick = function () { ui.share = null; el.innerHTML = ''; };
+  }
+
+  // ---- Clicks ----
+  $('chips').addEventListener('click', function (e) { var b = e.target.closest('[data-filter]'); if (!b) return; ui.filter = b.getAttribute('data-filter'); ui.limit = 50; renderList(); });
+  $('rows').addEventListener('click', function (e) {
+    var r = e.target.closest('[data-sel]'); if (!r) return;
+    ui.selected = r.getAttribute('data-sel'); ui.panel = null; ui.share = null;
+    renderList(); renderDetail();
+    if (window.innerWidth < 1000) $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('listFoot').addEventListener('click', function (e) { if (e.target.closest('[data-more]')) { ui.limit += 50; renderList(); } });
+  $('attn').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-attn]'); if (!b) return;
+    var kind = b.getAttribute('data-attn');
+    if (kind === 'all') { ui.filter = 'attention'; renderList(); $('chips').scrollIntoView({ behavior: 'smooth', block: 'start' }); return; }
+    ui.selected = b.getAttribute('data-id'); ui.share = null; ui.panel = kind === 'credits' ? { id: ui.selected, kind: 'credits' } : null;
+    renderList(); renderDetail();
+    $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  $('detail').addEventListener('click', async function (e) {
+    var btn = e.target.closest('[data-act]'); if (!btn) return;
+    var b = data.find(function (x) { return x.id === ui.selected; }); if (!b) return;
+    var act = btn.getAttribute('data-act');
+    var run = async function (fn, msg) { btn.disabled = true; try { await fn(); await load(); flash(msg); } catch (err) { flash(err.message, 'err'); btn.disabled = false; } };
+    if (act === 'close') { ui.selected = null; ui.panel = null; ui.share = null; renderList(); renderDetail(); }
+    if (act === 'credits' || act === 'adjust' || act === 'edit' || act === 'addlogin') openPanel(b, act);
+    if (act === 'reset') openPanel(b, 'reset', { user: btn.getAttribute('data-user'), name: btn.getAttribute('data-name') });
+    if (act === 'block' && confirm('Block ' + b.name + '? Their phones stop working the next time the app opens, or within 6 hours.')) run(function () { return admin('update_business', { id: b.id, blocked: true }); }, b.name + ' is blocked.');
+    if (act === 'unblock') run(function () { return admin('update_business', { id: b.id, blocked: false }); }, b.name + ' is unblocked.');
+    if (act === 'deldevice' && confirm('Remove ' + btn.getAttribute('data-name') + ' from the list? If that phone opens the app again, it is listed again.')) run(function () { return admin('remove_device', { id: Number(btn.getAttribute('data-id')) }); }, 'Phone removed.');
+    if (act === 'dellogin' && confirm('Delete the login “' + btn.getAttribute('data-name') + '”? Phones using it are asked to log in again.')) run(function () { return admin('delete_login', { user_id: btn.getAttribute('data-user') }); }, 'Login deleted.');
+    if (act === 'delbiz') {
+      var typed = prompt('This deletes ' + b.name + ', its logins and phones. Their data on their phones is not touched, but they can no longer log in.\n\nType the business name to confirm:');
+      if (typed != null && typed.trim() === b.name) { ui.selected = null; run(function () { return admin('delete_business', { id: b.id }); }, b.name + ' deleted.'); }
+      else if (typed != null) flash('The name didn’t match, so nothing was deleted.', 'err');
+    }
+  });
+
+  // ---- Tabs, settings, wiring ----
+  function tab(which) {
+    $('tabBiz').setAttribute('aria-selected', which === 'biz'); $('tabPay').setAttribute('aria-selected', which === 'pay');
+    show('viewBiz', which === 'biz'); show('viewPay', which === 'pay');
+    if (which === 'pay') fillSettings();
+  }
+  function fillSettings() {
+    var f = $('setForm');
+    f.free_credits.value = settings.free_credits != null ? settings.free_credits : 5;
+    f.price_per_credit.value = settings.price_per_credit != null ? Number(settings.price_per_credit) : 10;
+    f.packs.value = (settings.packs || [10, 25, 50, 100]).join(', ');
+    f.upi_id.value = settings.upi_id || ''; f.payee_name.value = settings.payee_name || ''; f.whatsapp.value = settings.whatsapp || ''; f.note.value = settings.note || '';
+    f.online_payments.checked = !!settings.online_payments;
+    var rz = razorpay || {};
+    $('rzpStatus').innerHTML = rz.keys
+      ? 'Razorpay keys: <b>' + (rz.mode === 'live' ? 'live (real money)' : 'test mode (no real money)') + '</b> · Webhook: <b>' + (rz.webhook ? 'set' : 'not set') + '</b>' + (rz.webhook ? '' : '. Payments still work: the app checks with Razorpay while the business waits.')
+      : 'Razorpay keys are not added yet. Add RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and RAZORPAY_WEBHOOK_SECRET in Supabase → Edge Functions → Secrets.';
+    f.online_payments.disabled = !rz.keys && !settings.online_payments;
+    preview();
+  }
+  function preview() {
+    var f = $('setForm'), price = Number(f.price_per_credit.value) || 0;
+    var packs = String(f.packs.value).split(/[,\s]+/).filter(Boolean).map(Number).filter(function (n) { return n > 0; });
+    $('setPreview').textContent = packs.length ? 'The app will show: ' + packs.map(function (n) { return n + ' credits ₹' + (n * price); }).join(' · ') + (f.upi_id.value ? '' : '. Add your UPI ID so businesses can scan and pay.') : '';
+  }
+  $('tabBiz').onclick = function () { tab('biz'); };
+  $('tabPay').onclick = function () { tab('pay'); };
+  $('setForm').addEventListener('input', preview);
+  $('setForm').onsubmit = async function (e) {
+    e.preventDefault();
+    var fd = new FormData($('setForm'));
+    $('setSave').disabled = true;
+    try {
+      await admin('save_settings', { free_credits: Number(fd.get('free_credits')), price_per_credit: Number(fd.get('price_per_credit')), packs: fd.get('packs'), upi_id: fd.get('upi_id'), payee_name: fd.get('payee_name'), whatsapp: fd.get('whatsapp'), note: fd.get('note'), online_payments: $('setForm').online_payments.checked });
+      await load(); fillSettings(); flash('Saved. The app shows these on the Buy credits screen.');
+    } catch (err) { flash(err.message, 'err'); }
+    $('setSave').disabled = false;
+  };
+  $('newBtn').onclick = function () { ui.panel = { kind: 'new' }; ui.share = null; renderDetail(); $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  $('search').oninput = function () { ui.limit = 50; renderList(); };
+  $('sort').onchange = renderList;
+  $('refresh').onclick = function () { load().then(function () { flash('Up to date.'); }); };
+  $('logout').onclick = logout;
+  $('cfgSave').onclick = function () {
+    var u = $('cfgUrl').value.trim(), k = $('cfgKey').value.trim();
+    if (!/^(https:\/\/.+|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?)/.test(u) || !k) { alert('Enter the project URL (starting with https://) and the publishable key.'); return; }
+    cfg = { url: u, key: k }; store.set('djk.admin.url', u); store.set('djk.admin.key', k); start();
+  };
+  $('loginForm').onsubmit = async function (e) {
+    e.preventDefault();
+    $('loginBtn').disabled = true; $('loginMsg').innerHTML = '';
+    try {
+      var r = await auth('token?grant_type=password', { email: $('email').value.trim(), password: $('password').value });
+      if (!r.ok) throw new Error(r.status === 400 ? 'Wrong email or password.' : 'Couldn’t log in (' + r.status + ').');
+      saveSession(r.data); $('password').value = '';
+      await enter();
+    } catch (err) {
+      $('loginMsg').innerHTML = '<div class="msg err">' + esc(err.message === 'Failed to fetch' ? 'Can’t reach Supabase. Check the project URL and your internet.' : err.message) + '</div>';
+    }
+    $('loginBtn').disabled = false;
+  };
+  // Keep numbers fresh while the page is open.
+  setInterval(function () { if (session && !document.hidden && !ui.panel) load(); }, 120000);
+  start();
+})();
+</script>
+</body>
+</html>

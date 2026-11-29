@@ -11,6 +11,8 @@ import { useTheme, shadow } from './src/theme';
 import { ToastHost, Icon, T, useLang } from './src/components/ui';
 import { tr } from './src/i18n';
 import { LockGate } from './src/lock';
+import { AuthGate } from './src/saas';
+import BuyCreditsScreen from './src/screens/BuyCreditsScreen';
 import { ReminderScheduler } from './src/reminders';
 import { SheetAutoSync } from './src/sheetsSync';
 import { TeamSync } from './src/teamSync';
@@ -159,6 +161,7 @@ function Root() {
         <Stack.Screen name="Item" component={ItemDetailScreen} options={{ title: 'Stock item' }} />
         <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ ...FORM, title: 'Stock item' }} />
         <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Business details' }} />
+        <Stack.Screen name="BuyCredits" component={BuyCreditsScreen} options={{ title: 'Buy credits' }} />
       </Stack.Navigator>
       <ToastHost />
     </NavigationContainer>
@@ -169,9 +172,12 @@ export default function App() {
   return (
     <SafeAreaProvider>
       <StoreProvider>
-        <LockGate>
-          <Root />
-        </LockGate>
+        {/* DJ Khata login first, then the phone's own PIN lock. */}
+        <AuthGate>
+          <LockGate>
+            <Root />
+          </LockGate>
+        </AuthGate>
       </StoreProvider>
     </SafeAreaProvider>
   );

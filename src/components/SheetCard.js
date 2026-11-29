@@ -106,7 +106,7 @@ export default function SheetCard() {
       ) : (
         <View style={{ gap: 14 }}>
           <Step n="1" title="Make a new Google Sheet">
-            <T muted size={12.5}>Sign in with your Google account. Give the sheet a name, like “Regal Music data”.</T>
+            <T muted size={12.5}>Sign in with your Google account. Give the sheet a name, like “DJ Khata data”.</T>
             <Btn variant="secondary" title="Open sheets.new" onPress={() => Linking.openURL('https://sheets.new').catch(() => toast('Open sheets.new in your browser.'))} />
           </Step>
           <Step n="2" title="Add the script">

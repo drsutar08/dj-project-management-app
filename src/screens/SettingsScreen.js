@@ -10,6 +10,12 @@ import { BILL_COLORS, billLogo, billPalette, isHexColor, normHex } from '../bill
 import { bioAvailable, hashPin, PIN_LENGTH } from '../lock';
 import { isUpiId } from '../upi';
 import { LANGS } from '../i18n';
+import appConfig from '../../app.json';
+import { AccountCard } from '../saas';
+
+// The version shown at the bottom of this screen, read from app.json (the same values the build uses).
+const APP_NAME = appConfig.expo.name;
+const APP_VERSION = appConfig.expo.version + (appConfig.expo.android && appConfig.expo.android.versionCode ? ' (' + appConfig.expo.android.versionCode + ')' : '');
 import BackupCard from '../components/BackupCard';
 import SheetCard from '../components/SheetCard';
 import TeamCard from '../components/TeamCard';
@@ -355,7 +361,7 @@ export default function SettingsScreen({ navigation }) {
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
 
   const onSave = () => {
-    if (String(f.upiId || '').trim() && !isUpiId(f.upiId)) return toast('UPI ID should look like name@bank, for example regalmusic@okaxis.');
+    if (String(f.upiId || '').trim() && !isUpiId(f.upiId)) return toast('UPI ID should look like name@bank, for example yourname@okaxis.');
     saveSettings({
       serialPrefix: String(f.serialPrefix || '').trim().toUpperCase(),
       name: f.name.trim(), tagline: f.tagline.trim(), regNo: String(f.regNo || '').trim(), phones: f.phones.trim(), address: f.address.trim(),
@@ -369,6 +375,8 @@ export default function SettingsScreen({ navigation }) {
 
   return (
     <Screen>
+      <AccountCard />
+
       <Card style={{ gap: 10 }}>
         <T weight="800" size={17}>Appearance</T>
         <Chips
@@ -434,6 +442,12 @@ export default function SettingsScreen({ navigation }) {
           <TeamCard />
         </>
       )}
+
+      {/* App version, so it is easy to tell which build is installed. */}
+      <View style={{ alignItems: 'center', paddingVertical: 10, gap: 2 }}>
+        <T muted size={12.5} weight="700">{APP_NAME}</T>
+        <T muted size={12}>Version {APP_VERSION}</T>
+      </View>
     </Screen>
   );
 }

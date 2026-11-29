@@ -89,7 +89,7 @@ export function buildSheets(state) {
 
   const due = projects.filter((p) => p.status !== 'cancel').reduce((a, p) => a + Math.max(0, projMoney(p, ledger).balance), 0);
   const summary = [
-    ['Regal Music Manager', 'Data from the app'],
+    ['DJ Khata', 'Data from the app'],
     ['Business', settings.name || ''],
     ['Last updated from the app', new Date().toISOString().replace('T', ' ').slice(0, 19) + ' (UTC)'],
     ['Bookings', projects.length],

@@ -1,0 +1,41 @@
+# Supabase (server) files for DJ Khata
+
+Everything the server needs is in this folder. The app and the admin panel only talk to these.
+
+| File | What it is | How to apply |
+|---|---|---|
+| `schema.sql` | All tables, row security rules and database functions (sign-up, login check, booking credits, admin figures). | Supabase → SQL Editor → New query → paste the whole file → Run. Safe to run again after changes. |
+| `functions/admin/index.js` | The `admin` Edge Function used by the admin panel (create businesses, add credits, block, reset passwords, price and payment settings). | Supabase → Edge Functions → `admin` → paste the whole file into `index.ts` → Deploy, with **Verify JWT** off. |
+| `functions/payments/index.js` | The `payments` Edge Function: creates Razorpay payment links for the app, checks them, and receives Razorpay's webhook. Adds credits automatically when a payment succeeds. | The same way, named `payments`, **Verify JWT** off. Needs the secrets `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. |
+
+## Database at a glance
+
+| Table | Holds |
+|---|---|
+| `businesses` | Each business: name, owner, mobile, how it joined (`signup` or `admin`), blocked, credits left. |
+| `accounts` | Logins (username → business). |
+| `devices` | Every phone that used the app, with last use. No limit. |
+| `credit_log` | Every credit change: free, top-up, booking, refund, correction. |
+| `booking_credits` | Which booking used a credit (so it is charged once and refunded once). |
+| `app_settings` | Your price per credit, packs, UPI ID, WhatsApp, free credits for new sign-ups, and whether online payment is on. |
+| `payments` | Each online payment: business, credits, amount, Razorpay link and payment id, status (created, paid, expired…). |
+| `admins` | Who can use the admin panel. |
+
+| Function | Used by | Does |
+|---|---|---|
+| `app_info()` | App (no login needed) | Price, packs, where to pay, free credits. |
+| `app_register(...)` | App, right after sign-up | Creates the business with the free credits. |
+| `app_check(...)` | App, on open and every few hours | Login still valid, business not blocked, credits left; records the phone. |
+| `app_use_credit(...)` | App, when a new booking is saved | Uses 1 credit (once per booking). |
+| `app_refund_credit(...)` | App, when a booking is deleted | Gives the credit back if the booking is less than 24 hours old. |
+| `app_release(...)` | App, on log out | Removes the phone from the list. |
+| `admin_add_credits(...)` | Admin function only | Adds or corrects credits. |
+| `admin_business_stats()` | Admin function only | Bookings made, credits bought, last active and phones per business. |
+| `credit_payment(...)` | Payments function only | Marks an online payment paid and adds its credits, exactly once. |
+
+## Auth settings (Supabase → Authentication)
+- **Allow new users to sign up: on**, so businesses can sign up in the app.
+- **Confirm email: off**. Logins are usernames (stored as `username@djkhata.app`), so no email is sent.
+- **Minimum password length: 8**.
+
+The full set-up guide is in [`../docs/SAAS-SETUP.md`](../docs/SAAS-SETUP.md).

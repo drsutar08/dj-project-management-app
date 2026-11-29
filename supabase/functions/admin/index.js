@@ -1,0 +1,236 @@
+// @ts-nocheck
+// DJ Khata admin Edge Function.
+// The admin panel (admin/index.html) calls this with the admin's login. It checks the caller is listed in
+// public.admins, then manages businesses, logins and phones with the service key, which never leaves the server.
+//
+// Deploy: Supabase Dashboard → Edge Functions → Deploy a new function → name it "admin" → paste this whole
+// file into its index.ts (it is plain JavaScript, which is also valid TypeScript) → Deploy.
+// SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided to Edge Functions by Supabase automatically.
+//
+// Kept as .js in this repo so the Expo app build doesn't treat the project as TypeScript.
+
+// Logins are usernames. Supabase needs an email, so each username becomes username@<LOGIN_DOMAIN>.
+// No emails are ever sent to these addresses. Keep this the same as LOGIN_DOMAIN in src/saas.js.
+export const LOGIN_DOMAIN = 'djkhata.app';
+const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,39}$/;
+const MIN_PASSWORD = 8;
+
+const CORS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+const reply = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+class Problem extends Error { constructor(status, message) { super(message); this.status = status; } }
+
+export const normUsername = (u) => String(u || '').trim().toLowerCase();
+export const loginEmail = (u) => normUsername(u) + '@' + LOGIN_DOMAIN;
+
+function checkUsername(u) {
+  if (!USERNAME_RE.test(u)) throw new Problem(400, 'Username must be 3–40 letters or numbers (dots, dashes and underscores are allowed), starting with a letter or number.');
+}
+function checkPassword(p) {
+  if (typeof p !== 'string' || p.length < MIN_PASSWORD) throw new Problem(400, 'Password must be at least ' + MIN_PASSWORD + ' characters.');
+}
+function checkMax(n) {
+  const v = Number(n);
+  if (!Number.isInteger(v) || v < 1 || v > 50) throw new Problem(400, 'Phone limit must be a whole number from 1 to 50.');
+  return v;
+}
+function checkCredits(n, allowNegative) {
+  const v = Number(n);
+  if (!Number.isInteger(v) || v === 0 || Math.abs(v) > 100000 || (!allowNegative && v < 0)) throw new Problem(400, allowNegative ? 'Credits must be a whole number (use a minus sign to take credits away), not 0.' : 'Credits must be a whole number above 0.');
+  return v;
+}
+const clean = (v, max = 200) => (v == null ? null : String(v).trim().slice(0, max) || null);
+
+export async function handle(req, env, fetchFn = fetch) {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
+  if (req.method !== 'POST') return reply(405, { error: 'Use POST.' });
+  if (!env.url || !env.key) return reply(500, { error: 'The function is missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY.' });
+
+  // Requests made with the service key. New-style secret keys (sb_secret_…) go only in the apikey header.
+  const svcHeaders = (extra = {}) => ({
+    apikey: env.key,
+    ...(String(env.key).startsWith('sb_') ? {} : { Authorization: 'Bearer ' + env.key }),
+    'Content-Type': 'application/json',
+    ...extra,
+  });
+  const call = async (path, { method = 'GET', body, headers } = {}) => {
+    const res = await fetchFn(env.url + path, { method, headers: svcHeaders(headers), body: body === undefined ? undefined : JSON.stringify(body) });
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+    if (!res.ok) {
+      const msg = (data && (data.msg || data.message || data.error_description || data.error)) || 'HTTP ' + res.status;
+      throw new Problem(res.status >= 500 ? 502 : 400, String(msg));
+    }
+    return data;
+  };
+  const rest = (path, opts) => call('/rest/v1/' + path, opts);
+  const authAdmin = (path, opts) => call('/auth/v1/admin/' + path, opts);
+
+  try {
+    // 1. Who is calling? Their login token is checked by Supabase Auth.
+    const token = String(req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    if (!token) throw new Problem(401, 'Please log in.');
+    const who = await fetchFn(env.url + '/auth/v1/user', { headers: { apikey: env.key, Authorization: 'Bearer ' + token } });
+    if (!who.ok) throw new Problem(401, 'Your login has expired. Please log in again.');
+    const me = await who.json();
+    // 2. Only admins may continue.
+    const isAdmin = await rest('admins?select=user_id&user_id=eq.' + encodeURIComponent(me.id));
+    if (!Array.isArray(isAdmin) || !isAdmin.length) throw new Problem(403, 'This login is not an admin.');
+
+    const body = await req.json().catch(() => ({}));
+    const a = body.action;
+
+    if (a === 'list') {
+      const rows = await rest('businesses?select=*,accounts(user_id,username,created_at),devices(id,device_id,device_name,first_seen,last_seen),credit_log(id,change,balance,reason,note,created_at),payments(id,credits,amount_paise,status,razorpay_payment_id,created_at,paid_at)&order=created_at.desc&credit_log.order=created_at.desc&credit_log.limit=10&payments.order=created_at.desc&payments.limit=10');
+      const stats = await rest('rpc/admin_business_stats', { method: 'POST', body: {} });
+      const settings = await rest('app_settings?id=eq.1&select=*');
+      const rz = env.rzp || {};
+      const razorpay = { keys: !!(rz.id && rz.secret), mode: rz.id ? (String(rz.id).startsWith('rzp_live_') ? 'live' : 'test') : null, webhook: !!rz.webhook };
+      return reply(200, { businesses: rows, stats: stats || [], settings: (settings && settings[0]) || {}, razorpay });
+    }
+
+    if (a === 'save_settings') {
+      const patch = { updated_at: new Date().toISOString() };
+      if ('free_credits' in body) { const v = Number(body.free_credits); if (!Number.isInteger(v) || v < 0 || v > 1000) throw new Problem(400, 'Free credits must be a whole number from 0 to 1000.'); patch.free_credits = v; }
+      if ('price_per_credit' in body) { const v = Number(body.price_per_credit); if (!(v >= 0) || v > 100000) throw new Problem(400, 'Enter the price for 1 credit in rupees.'); patch.price_per_credit = Math.round(v * 100) / 100; }
+      if ('packs' in body) {
+        const list = String(body.packs).split(/[,\s]+/).filter(Boolean).map(Number);
+        if (!list.length || list.length > 8 || list.some((v) => !Number.isInteger(v) || v < 1 || v > 10000)) throw new Problem(400, 'Packs must be up to 8 whole numbers, like 10, 25, 50, 100.');
+        patch.packs = [...new Set(list)].sort((x, y) => x - y);
+      }
+      if ('upi_id' in body) { const v = clean(body.upi_id, 120); if (v && !/^[a-z0-9._-]{1,256}@[a-z][a-z0-9.-]{1,64}$/i.test(v)) throw new Problem(400, 'UPI ID should look like name@bank.'); patch.upi_id = v; }
+      if ('payee_name' in body) patch.payee_name = clean(body.payee_name, 120);
+      if ('whatsapp' in body) patch.whatsapp = clean(body.whatsapp, 30);
+      if ('note' in body) patch.note = clean(body.note, 300);
+      if ('online_payments' in body) {
+        const rz = env.rzp || {};
+        if (body.online_payments && !(rz.id && rz.secret)) throw new Problem(400, 'Add the Razorpay keys as Edge Function secrets first (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET).');
+        patch.online_payments = !!body.online_payments;
+      }
+      await rest('app_settings?id=eq.1', { method: 'PATCH', body: patch });
+      return reply(200, { ok: true });
+    }
+
+    if (a === 'create_business') {
+      const name = clean(body.name, 120);
+      if (!name) throw new Problem(400, 'Enter the business name.');
+      const username = normUsername(body.username);
+      checkUsername(username);
+      checkPassword(body.password);
+      const max = 50; // no phone limit
+      const free = body.free_credits == null || body.free_credits === '' ? 0 : Number(body.free_credits);
+      if (!Number.isInteger(free) || free < 0 || free > 1000) throw new Problem(400, 'Free bookings must be a whole number from 0 to 1000.');
+      const taken = await rest('accounts?select=user_id&username=eq.' + encodeURIComponent(username));
+      if (taken.length) throw new Problem(400, 'The username “' + username + '” is already used. Choose another.');
+      const [biz] = await rest('businesses', {
+        method: 'POST', headers: { Prefer: 'return=representation' },
+        body: { name, owner_name: clean(body.owner_name, 120), phone: clean(body.phone, 60), notes: clean(body.notes, 1000), max_devices: max, source: 'admin' },
+      });
+      try {
+        // Credits first: if the login then fails, deleting the business removes everything it created.
+        if (free > 0) await rest('rpc/admin_add_credits', { method: 'POST', body: { p_business_id: biz.id, p_change: free, p_reason: 'free', p_note: 'Free bookings to start' } });
+        await addLogin(biz.id, username, body.password);
+      } catch (e) {
+        await rest('businesses?id=eq.' + biz.id, { method: 'DELETE' }).catch(() => {});
+        throw e;
+      }
+      return reply(200, { ok: true, business_id: biz.id });
+    }
+
+    if (a === 'update_business') {
+      if (!body.id) throw new Problem(400, 'Missing business.');
+      const patch = {};
+      if ('name' in body) { patch.name = clean(body.name, 120); if (!patch.name) throw new Problem(400, 'Enter the business name.'); }
+      if ('owner_name' in body) patch.owner_name = clean(body.owner_name, 120);
+      if ('phone' in body) patch.phone = clean(body.phone, 60);
+      if ('notes' in body) patch.notes = clean(body.notes, 1000);
+      if ('blocked' in body) patch.blocked = !!body.blocked;
+      if ('max_devices' in body) patch.max_devices = checkMax(body.max_devices);
+      if (!Object.keys(patch).length) throw new Problem(400, 'Nothing to change.');
+      const rows = await rest('businesses?id=eq.' + encodeURIComponent(body.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: patch });
+      if (!rows.length) throw new Problem(404, 'Business not found.');
+      return reply(200, { ok: true });
+    }
+
+    if (a === 'add_credits') {
+      if (!body.id) throw new Problem(400, 'Missing business.');
+      const reason = body.reason === 'adjust' ? 'adjust' : body.reason === 'free' ? 'free' : 'topup';
+      const change = checkCredits(body.amount, reason === 'adjust');
+      const r = await rest('rpc/admin_add_credits', { method: 'POST', body: { p_business_id: body.id, p_change: change, p_reason: reason, p_note: clean(body.note, 300) } });
+      return reply(200, { ok: true, credits: r && r.credits });
+    }
+
+    if (a === 'add_login') {
+      if (!body.business_id) throw new Problem(400, 'Missing business.');
+      const username = normUsername(body.username);
+      checkUsername(username);
+      checkPassword(body.password);
+      const taken = await rest('accounts?select=user_id&username=eq.' + encodeURIComponent(username));
+      if (taken.length) throw new Problem(400, 'The username “' + username + '” is already used. Choose another.');
+      await addLogin(body.business_id, username, body.password);
+      return reply(200, { ok: true });
+    }
+
+    if (a === 'reset_password') {
+      if (!body.user_id) throw new Problem(400, 'Missing login.');
+      checkPassword(body.password);
+      await authAdmin('users/' + encodeURIComponent(body.user_id), { method: 'PUT', body: { password: body.password } });
+      return reply(200, { ok: true });
+    }
+
+    if (a === 'delete_login') {
+      if (!body.user_id) throw new Problem(400, 'Missing login.');
+      await authAdmin('users/' + encodeURIComponent(body.user_id), { method: 'DELETE' });
+      return reply(200, { ok: true });
+    }
+
+    if (a === 'remove_device') {
+      if (!body.id) throw new Problem(400, 'Missing phone.');
+      await rest('devices?id=eq.' + encodeURIComponent(body.id), { method: 'DELETE' });
+      return reply(200, { ok: true });
+    }
+
+    if (a === 'delete_business') {
+      if (!body.id) throw new Problem(400, 'Missing business.');
+      const logins = await rest('accounts?select=user_id&business_id=eq.' + encodeURIComponent(body.id));
+      for (const l of logins) await authAdmin('users/' + encodeURIComponent(l.user_id), { method: 'DELETE' });
+      await rest('businesses?id=eq.' + encodeURIComponent(body.id), { method: 'DELETE' });
+      return reply(200, { ok: true });
+    }
+
+    throw new Problem(400, 'Unknown action.');
+  } catch (e) {
+    const status = e instanceof Problem ? e.status : 500;
+    return reply(status, { error: e instanceof Problem ? e.message : 'Something went wrong on the server. Try again.' });
+  }
+
+  // Creates the Supabase user for a username and links it to the business.
+  async function addLogin(businessId, username, password) {
+    let user;
+    try {
+      user = await authAdmin('users', { method: 'POST', body: { email: loginEmail(username), password, email_confirm: true, user_metadata: { username } } });
+    } catch (e) {
+      if (/already|registered|exists/i.test(e.message)) throw new Problem(400, 'The username “' + username + '” is already used. Choose another.');
+      throw e;
+    }
+    try {
+      await rest('accounts', { method: 'POST', body: { user_id: user.id, business_id: businessId, username } });
+    } catch (e) {
+      await authAdmin('users/' + user.id, { method: 'DELETE' }).catch(() => {});
+      throw e;
+    }
+  }
+}
+
+// Supabase runs this file with Deno.
+const D = globalThis.Deno;
+if (D && D.serve) {
+  // Supabase gives every function the service key. Newer projects can also add a secret named SUPABASE_SECRET_KEY.
+  const key = D.env.get('SUPABASE_SERVICE_ROLE_KEY') || D.env.get('SUPABASE_SECRET_KEY');
+  const rzp = { id: D.env.get('RAZORPAY_KEY_ID'), secret: D.env.get('RAZORPAY_KEY_SECRET'), webhook: D.env.get('RAZORPAY_WEBHOOK_SECRET') };
+  D.serve((req) => handle(req, { url: D.env.get('SUPABASE_URL'), key, rzp }));
+}
