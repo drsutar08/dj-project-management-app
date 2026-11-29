@@ -172,7 +172,7 @@ export default function BillScreen({ navigation, route }) {
 
   return (
     <Screen>
-      <BillPreview p={p} settings={settings} ledger={ledger} onAddUpi={() => navigation.navigate('Settings')} />
+      <BillPreview p={p} settings={settings} ledger={ledger} onAddUpi={() => navigation.navigate('Settings', { section: 'profile' })} />
       <Btn title={busy ? 'Making PDF…' : 'Share bill as PDF'} onPress={onPdf} disabled={busy} />
       <BtnRow>
         <Btn variant="secondary" title="Print" onPress={() => printHtml(html())} />

@@ -11,7 +11,8 @@ const PUSH_DELAY_MS = 5 * 1000; // after a change
 const PULL_EVERY_MS = 60 * 1000; // while the app is open
 
 // The phone's role. Only the owner sees money reports and can change settings or delete.
-export const useRole = () => ((useStore() || {}).settings || {}).role === 'manager' ? 'manager' : 'owner';
+// Manager mode came from the Two phones set-up, which has been removed: every phone is the owner now.
+export const useRole = () => 'owner';
 export const canSeeProfit = (role) => role !== 'manager';
 
 // Photos are not sent (too big for the sheet); the other phone sees that a document exists.

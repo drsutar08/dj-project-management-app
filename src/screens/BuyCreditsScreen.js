@@ -6,7 +6,10 @@ import { useTheme } from '../theme';
 import { inr } from '../utils';
 import { openWhatsApp } from '../share';
 import { upiLink } from '../upi';
-import { appInfo, checkOnlinePayment, readSession, refreshAccount, startOnlinePayment, useCredits } from '../saas';
+import { appInfo, checkOnlinePayment, myPurchases, readSession, refreshAccount, startOnlinePayment, useCredits } from '../saas';
+import { useStore } from '../store';
+import { sharePdf } from '../share';
+import { creditReceiptHTML, receiptNumber } from '../creditReceipt';
 
 const POLL_MS = 4000;
 const WAIT_MAX_MS = 20 * 60 * 1000;
@@ -26,6 +29,10 @@ export default function BuyCreditsScreen() {
   const [done, setDone] = useState(null); // { added }
   const [error, setError] = useState('');
   const timer = useRef(null);
+  const { settings } = useStore();
+  const [purchases, setPurchases] = useState(null);
+  const loadPurchases = () => myPurchases().then(setPurchases);
+  useEffect(() => { loadPurchases(); }, []);
 
   useEffect(() => {
     appInfo(true).then((i) => { setInfo(i); if (i && i.packs && i.packs.length) setPack(i.packs[Math.min(1, i.packs.length - 1)]); });
@@ -40,6 +47,7 @@ export default function BuyCreditsScreen() {
       setWait(null);
       setDone({ added: r.added || w.credits });
       await refreshAccount();
+      loadPurchases();
       toast((r.added || w.credits) + ' credits added. Thank you!');
     } else if (r.status === 'expired' || r.status === 'cancelled' || r.status === 'failed') {
       setWait(null);
@@ -139,6 +147,21 @@ export default function BuyCreditsScreen() {
                 </>
               )}
               {error ? <T size={13} weight="700" color={c.bad}>{error}</T> : null}
+            </Card>
+          ) : null}
+
+          {purchases && purchases.length ? (
+            <Card style={{ gap: 4 }}>
+              <T weight="800" size={17} style={{ marginBottom: 4 }}>Your purchases</T>
+              {purchases.slice(0, 10).map((p, i) => (
+                <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderTopWidth: i ? 1 : 0, borderTopColor: c.line }}>
+                  <View style={{ flex: 1 }}>
+                    <T weight="700">{inr(Number(p.amount_paise) / 100) + ' · ' + p.credits + ' credits'}</T>
+                    <T muted size={12}>{new Date(p.paid_at || p.created_at).toLocaleDateString() + ' · ' + receiptNumber(p)}</T>
+                  </View>
+                  <Btn variant="secondary" title="Receipt" onPress={() => sharePdf(creditReceiptHTML(p, settings, info), 'Share receipt')} style={{ flex: 0, paddingHorizontal: 14 }} />
+                </View>
+              ))}
             </Card>
           ) : null}
 

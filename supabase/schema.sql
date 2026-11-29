@@ -175,6 +175,11 @@ begin
   on conflict (business_id, booking_id) do update set used_at = now(), refunded_at = null, device_id = excluded.device_id;
   insert into public.credit_log (business_id, change, balance, reason, booking_id, note)
   values (v_biz.id, -1, v_biz.credits, 'booking', p_booking_id, case when p_offline then 'Saved offline' end);
+  -- First booking of an invited business: reward the business that invited it (once).
+  if v_biz.referred_by is not null and not v_biz.referral_rewarded then
+    update public.businesses set referral_rewarded = true where id = v_biz.id;
+    perform public.reward_referrer(v_biz.referred_by, v_biz.name);
+  end if;
   return jsonb_build_object('ok', true, 'credits', v_biz.credits);
 end;
 $$;
@@ -271,6 +276,9 @@ grant execute on function public.admin_add_credits(uuid, integer, text, text) to
 
 
 -- ---------- Sign-up from the app ----------
+alter table public.businesses add column if not exists referred_by uuid references public.businesses(id) on delete set null;
+alter table public.businesses add column if not exists referral_rewarded boolean not null default true;
+alter table public.businesses add column if not exists gstin text;
 -- How each business joined: 'signup' (in the app) or 'admin' (added in the admin panel).
 alter table public.businesses add column if not exists source text not null default 'admin';
 
@@ -312,7 +320,8 @@ $$;
 -- Called by the app right after sign-up: creates the business for this login, with the free credits.
 -- The username is the part of the login email before "@djkhata.app" (the app signs up as username@djkhata.app).
 -- A phone that already used DJ Khata for another business gets no free credits again.
-create or replace function public.app_register(p_business_name text, p_owner_name text default null, p_phone text default null, p_device_id text default null)
+drop function if exists public.app_register(text, text, text, text);
+create or replace function public.app_register(p_business_name text, p_owner_name text default null, p_phone text default null, p_device_id text default null, p_referral text default null)
 returns jsonb
 language plpgsql
 security definer
@@ -324,6 +333,8 @@ declare
   v_username text;
   v_free integer;
   v_biz public.businesses;
+  v_ref uuid;
+  v_bonus integer := 0;
 begin
   if v_uid is null then
     return jsonb_build_object('ok', false, 'reason', 'signed_out');
@@ -346,8 +357,17 @@ begin
     v_free := 0;
   end if;
 
-  insert into public.businesses (name, owner_name, phone, source, max_devices)
-  values (left(trim(p_business_name), 120), left(nullif(trim(p_owner_name), ''), 120), left(nullif(trim(p_phone), ''), 60), 'signup', 50)
+  -- Referral code = the inviting business's username. Only counts on a phone that gets free credits (a new phone).
+  if v_free > 0 and nullif(trim(p_referral), '') is not null then
+    select a.business_id into v_ref from public.accounts a join public.businesses b on b.id = a.business_id
+     where a.username = lower(trim(p_referral)) and not b.blocked limit 1;
+    if v_ref is not null then
+      select coalesce(referral_credits, 0) into v_bonus from public.app_settings where id = 1;
+    end if;
+  end if;
+
+  insert into public.businesses (name, owner_name, phone, source, max_devices, referred_by, referral_rewarded)
+  values (left(trim(p_business_name), 120), left(nullif(trim(p_owner_name), ''), 120), left(nullif(trim(p_phone), ''), 60), 'signup', 50, v_ref, v_ref is null or v_bonus = 0)
   returning * into v_biz;
   insert into public.accounts (user_id, business_id, username) values (v_uid, v_biz.id, v_username);
   if v_free > 0 then
@@ -355,7 +375,12 @@ begin
     insert into public.credit_log (business_id, change, balance, reason, note)
     values (v_biz.id, v_free, v_biz.credits, 'free', 'Free bookings on sign-up');
   end if;
-  return jsonb_build_object('ok', true, 'business', v_biz.name, 'credits', v_biz.credits, 'free_credits', v_free);
+  if v_bonus > 0 then
+    update public.businesses set credits = credits + v_bonus where id = v_biz.id returning * into v_biz;
+    insert into public.credit_log (business_id, change, balance, reason, note)
+    values (v_biz.id, v_bonus, v_biz.credits, 'free', 'Referral bonus · invited by ' || lower(trim(p_referral)));
+  end if;
+  return jsonb_build_object('ok', true, 'business', v_biz.name, 'credits', v_biz.credits, 'free_credits', v_free + v_bonus, 'referral_bonus', v_bonus);
 end;
 $$;
 
@@ -380,8 +405,8 @@ $$;
 
 revoke all on function public.app_info() from public;
 grant execute on function public.app_info() to anon, authenticated;
-revoke all on function public.app_register(text, text, text, text) from public, anon;
-grant execute on function public.app_register(text, text, text, text) to authenticated;
+revoke all on function public.app_register(text, text, text, text, text) from public, anon;
+grant execute on function public.app_register(text, text, text, text, text) to authenticated;
 revoke all on function public.admin_business_stats() from public, anon, authenticated;
 grant execute on function public.admin_business_stats() to service_role;
 
@@ -461,3 +486,188 @@ as $$
 $$;
 revoke all on function public.app_info() from public;
 grant execute on function public.app_info() to anon, authenticated;
+
+
+-- ---------- More settings shown in the app (admin panel → Settings) ----------
+alter table public.app_settings add column if not exists referral_credits integer not null default 5 check (referral_credits between 0 and 1000);
+alter table public.app_settings add column if not exists min_version_code integer not null default 0;     -- below this the app must update
+alter table public.app_settings add column if not exists latest_version_code integer not null default 0;  -- below this the app suggests updating
+alter table public.app_settings add column if not exists update_url text;
+alter table public.app_settings add column if not exists update_note text;
+alter table public.app_settings add column if not exists announcement text;
+alter table public.app_settings add column if not exists announcement_id integer not null default 0;
+alter table public.app_settings add column if not exists seller_name text;     -- printed on credit receipts
+alter table public.app_settings add column if not exists seller_address text;
+alter table public.app_settings add column if not exists seller_gstin text;
+alter table public.app_settings add column if not exists gst_percent numeric(5, 2) not null default 0 check (gst_percent between 0 and 28);
+alter table public.app_settings add column if not exists terms_url text;
+alter table public.app_settings add column if not exists privacy_url text;
+
+-- app_info again: everything the app shows from your settings. Public: nothing private in it.
+create or replace function public.app_info()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'free_credits', free_credits, 'price_per_credit', price_per_credit, 'packs', to_jsonb(packs),
+    'upi_id', upi_id, 'payee_name', payee_name, 'whatsapp', whatsapp, 'note', note, 'online_payments', online_payments,
+    'referral_credits', referral_credits,
+    'min_version_code', min_version_code, 'latest_version_code', latest_version_code, 'update_url', update_url, 'update_note', update_note,
+    'announcement', announcement, 'announcement_id', announcement_id,
+    'seller_name', seller_name, 'seller_address', seller_address, 'seller_gstin', seller_gstin, 'gst_percent', gst_percent,
+    'terms_url', terms_url, 'privacy_url', privacy_url
+  ) from public.app_settings where id = 1;
+$$;
+revoke all on function public.app_info() from public;
+grant execute on function public.app_info() to anon, authenticated;
+
+-- Gives the inviting business its referral credits (called from app_use_credit).
+create or replace function public.reward_referrer(p_referrer uuid, p_invited_name text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_n integer;
+  v_biz public.businesses;
+begin
+  select coalesce(referral_credits, 0) into v_n from public.app_settings where id = 1;
+  if v_n <= 0 then return; end if;
+  update public.businesses set credits = credits + v_n where id = p_referrer and not blocked returning * into v_biz;
+  if not found then return; end if;
+  insert into public.credit_log (business_id, change, balance, reason, note)
+  values (v_biz.id, v_n, v_biz.credits, 'free', left('Referral reward · ' || coalesce(p_invited_name, 'a new business'), 300));
+end;
+$$;
+revoke all on function public.reward_referrer(uuid, text) from public, anon, authenticated;
+
+-- The business's own online purchases, for receipts in the app.
+create or replace function public.app_payments()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'id', p.id, 'credits', p.credits, 'amount_paise', p.amount_paise, 'status', p.status,
+    'razorpay_payment_id', p.razorpay_payment_id, 'created_at', p.created_at, 'paid_at', p.paid_at
+  ) order by p.created_at desc), '[]'::jsonb)
+  from public.payments p
+  join public.accounts a on a.business_id = p.business_id
+  where a.user_id = auth.uid() and p.status = 'paid';
+$$;
+revoke all on function public.app_payments() from public, anon;
+grant execute on function public.app_payments() to authenticated;
+
+-- ---------- Cloud sync: every phone of a business shares the same data ----------
+-- One row per record (booking, staff, payment, expense, stock item, stock move) plus 'settings:main'.
+-- "u" is the time the record last changed on a phone; the newer change wins. "seq" orders changes for fetching.
+-- Photos are not stored here; they stay on the phone that took them.
+create sequence if not exists public.cloud_seq;
+create table if not exists public.cloud_records (
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  key         text not null check (length(key) between 3 and 160),
+  u           bigint not null,
+  data        jsonb,
+  deleted     boolean not null default false,
+  seq         bigint not null default nextval('public.cloud_seq'),
+  device      text,
+  updated_at  timestamptz not null default now(),
+  primary key (business_id, key)
+);
+create index if not exists cloud_records_seq_idx on public.cloud_records(business_id, seq);
+alter table public.cloud_records enable row level security;
+revoke all on public.cloud_records from anon, authenticated;
+
+-- Sends this phone's changes and returns everyone's changes since p_since (up to 500 at a time).
+create or replace function public.cloud_sync(p_since bigint, p_changes jsonb, p_device text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_acc public.accounts;
+  v_biz public.businesses;
+  v_ch jsonb;
+  v_out jsonb;
+  v_cursor bigint;
+  v_more boolean;
+begin
+  select * into v_acc from public.accounts where user_id = auth.uid();
+  if not found then
+    return jsonb_build_object('ok', false, 'reason', 'no_business');
+  end if;
+  select * into v_biz from public.businesses where id = v_acc.business_id;
+  if v_biz.blocked then
+    return jsonb_build_object('ok', false, 'reason', 'blocked');
+  end if;
+  if jsonb_typeof(coalesce(p_changes, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_changes, '[]'::jsonb)) > 300 then
+    return jsonb_build_object('ok', false, 'reason', 'too_many');
+  end if;
+
+  for v_ch in select * from jsonb_array_elements(coalesce(p_changes, '[]'::jsonb)) loop
+    continue when (v_ch->>'key') is null or (v_ch->>'u') is null;
+    continue when pg_column_size(v_ch->'data') > 400000; -- far bigger than any record without photos
+    insert into public.cloud_records as r (business_id, key, u, data, deleted, device)
+    values (v_biz.id, left(v_ch->>'key', 160), (v_ch->>'u')::bigint,
+            case when coalesce((v_ch->>'deleted')::boolean, false) then null else v_ch->'data' end,
+            coalesce((v_ch->>'deleted')::boolean, false), left(p_device, 80))
+    on conflict (business_id, key) do update
+      set u = excluded.u, data = excluded.data, deleted = excluded.deleted, device = excluded.device,
+          seq = nextval('public.cloud_seq'), updated_at = now()
+      where r.u < excluded.u;
+  end loop;
+
+  select coalesce(jsonb_agg(jsonb_build_object('key', key, 'u', u, 'data', data, 'deleted', deleted) order by seq), '[]'::jsonb),
+         max(seq), count(*) >= 500
+    into v_out, v_cursor, v_more
+    from (select * from public.cloud_records where business_id = v_biz.id and seq > coalesce(p_since, 0) order by seq limit 500) x;
+  return jsonb_build_object('ok', true, 'changes', v_out, 'cursor', coalesce(v_cursor, p_since, 0), 'more', coalesce(v_more, false));
+end;
+$$;
+revoke all on function public.cloud_sync(bigint, jsonb, text) from public, anon;
+grant execute on function public.cloud_sync(bigint, jsonb, text) to authenticated;
+
+-- ---------- Forgot password: one-time codes (used by the "account" Edge Function only) ----------
+create table if not exists public.password_resets (
+  username   text primary key,
+  code_hash  text not null,
+  expires_at timestamptz not null,
+  attempts   integer not null default 0,
+  sent_today integer not null default 1,
+  day        date not null default current_date,
+  created_at timestamptz not null default now()
+);
+alter table public.password_resets enable row level security;
+revoke all on public.password_resets from anon, authenticated;
+
+-- ---------- Admin: money and credits per day and per month ----------
+create or replace function public.admin_revenue()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select jsonb_build_object(
+    'days', (select coalesce(jsonb_agg(jsonb_build_object('day', d::date, 'rupees', coalesce(p.rupees, 0), 'credits', coalesce(c.credits, 0)) order by d), '[]'::jsonb)
+             from generate_series(current_date - 29, current_date, interval '1 day') as g(d)
+             left join (select paid_at::date as day, sum(amount_paise) / 100.0 as rupees from public.payments where status = 'paid' group by 1) p on p.day = d::date
+             left join (select created_at::date as day, sum(change) as credits from public.credit_log where reason = 'topup' group by 1) c on c.day = d::date),
+    'months', (select coalesce(jsonb_agg(jsonb_build_object('month', to_char(g.mon, 'YYYY-MM'), 'rupees', coalesce(p.rupees, 0), 'credits', coalesce(c.credits, 0), 'signups', coalesce(s.n, 0)) order by g.mon), '[]'::jsonb)
+             from generate_series(date_trunc('month', current_date) - interval '11 months', date_trunc('month', current_date), interval '1 month') as g(mon)
+             left join (select date_trunc('month', paid_at) as mo, sum(amount_paise) / 100.0 as rupees from public.payments where status = 'paid' group by 1) p on p.mo = g.mon
+             left join (select date_trunc('month', created_at) as mo, sum(change) as credits from public.credit_log where reason = 'topup' group by 1) c on c.mo = g.mon
+             left join (select date_trunc('month', created_at) as mo, count(*) as n from public.businesses group by 1) s on s.mo = g.mon),
+    'online_total', (select coalesce(sum(amount_paise), 0) / 100.0 from public.payments where status = 'paid'),
+    'online_this_month', (select coalesce(sum(amount_paise), 0) / 100.0 from public.payments where status = 'paid' and paid_at >= date_trunc('month', current_date))
+  );
+$$;
+revoke all on function public.admin_revenue() from public, anon, authenticated;
+grant execute on function public.admin_revenue() to service_role;

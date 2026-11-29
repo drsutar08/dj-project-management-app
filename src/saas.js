@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, Platform, Pressable, ScrollView, View } from 'react-native';
+import { AppState, Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import appConfig from '../app.json';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
@@ -23,6 +24,8 @@ const RECHECK_ON_OPEN_MS = 60 * 60 * 1000;
 const TIMEOUT_MS = 15000;
 
 export const saasEnabled = () => !!(SAAS_URL && SAAS_ANON_KEY);
+// This build's number (Android versionCode), compared with the minimum and latest set in the admin panel.
+export const VERSION_CODE = Number((appConfig.expo.android && appConfig.expo.android.versionCode) || 0);
 export const normUsername = (u) => String(u || '').trim().toLowerCase();
 export const loginEmail = (u) => { const n = normUsername(u); return n.includes('@') ? n : n + '@' + LOGIN_DOMAIN; };
 
@@ -262,6 +265,20 @@ async function callFunction(name, body) {
   return { r: await request('/functions/v1/' + name, { token: s.access_token, body }) };
 }
 
+// Cloud sync: sends changes, gets the other phones' changes since the given cursor. Throws with a plain message.
+export async function cloudSyncCall(since, changes) {
+  let x;
+  try {
+    x = await rpc('cloud_sync', { p_since: Number(since) || 0, p_changes: changes, p_device: await deviceId() });
+  } catch (e) {
+    throw new Error('No internet. Changes are kept on this phone and sent when it is back online.');
+  }
+  if (x.signedOut) throw new Error('Please log in again.');
+  if (!x.r.ok || !x.r.data) throw new Error('Couldn’t reach the DJ Khata server. Trying again soon.');
+  if (!x.r.data.ok) throw new Error(x.r.data.reason === 'blocked' ? 'This account is blocked.' : 'Sync was refused. Trying again soon.');
+  return x.r.data;
+}
+
 // Creates a Razorpay payment for a pack. Returns { ok, url, paymentId, amount } or { ok: false, error }.
 export async function startOnlinePayment(credits) {
   try {
@@ -285,6 +302,16 @@ export async function checkOnlinePayment(paymentId) {
     return d;
   } catch (e) {
     return { status: 'unknown' };
+  }
+}
+
+// Paid online purchases of this business, newest first (for receipts).
+export async function myPurchases() {
+  try {
+    const x = await rpc('app_payments', {});
+    return !x.signedOut && x.r.ok && Array.isArray(x.r.data) ? x.r.data : null;
+  } catch (e) {
+    return null;
   }
 }
 
@@ -344,11 +371,11 @@ export function useAppInfo() {
 // Creates the business for a login that has none yet (right after sign-up).
 async function registerBusiness(f) {
   try {
-    const x = await rpc('app_register', { p_business_name: f.business.trim(), p_owner_name: (f.owner || '').trim(), p_phone: tenDigits(f.phone), p_device_id: await deviceId() });
+    const x = await rpc('app_register', { p_business_name: f.business.trim(), p_owner_name: (f.owner || '').trim(), p_phone: tenDigits(f.phone), p_device_id: await deviceId(), p_referral: String(f.referral || '').trim().toLowerCase() || null });
     if (x.signedOut) return { ok: false, error: 'Please log in again.' };
     if (!x.r.ok || !x.r.data) return { ok: false, error: 'Couldn’t finish setting up. Check the internet and try again.' };
     if (!x.r.data.ok) return { ok: false, error: x.r.data.reason === 'bad_username' ? 'This login can’t be used for a business. Sign up again with a username.' : 'Enter your business name.' };
-    return { ok: true, free: x.r.data.free_credits };
+    return { ok: true, free: x.r.data.free_credits, bonus: x.r.data.referral_bonus || 0 };
   } catch (e) {
     return { ok: false, error: 'No internet. Connect to mobile data or Wi-Fi and try again.' };
   }
@@ -418,7 +445,7 @@ function SwitchLink({ text, link, onPress }) {
   );
 }
 
-function LoginScreen({ note, onDone, onSignup }) {
+function LoginScreen({ note, onDone, onSignup, onForgot }) {
   const c = useTheme();
   const [u, setU] = useState('');
   const [p, setP] = useState('');
@@ -443,7 +470,7 @@ function LoginScreen({ note, onDone, onSignup }) {
         <Btn title={busy ? 'Logging in…' : 'Log in'} onPress={go} disabled={busy} />
       </Card>
       <SwitchLink text="New to DJ Khata?" link="Create a free account" onPress={onSignup} />
-      <T muted size={12.5} style={{ textAlign: 'center' }}>Forgot your password? Ask the DJ Khata team.</T>
+      <SwitchLink text="" link="Forgot password?" onPress={onForgot} />
     </Full>
   );
 }
@@ -462,7 +489,7 @@ function SignupScreen({ onDone, onLogin }) {
   const c = useTheme();
   const info = useAppInfo();
   const free = info && info.free_credits != null ? info.free_credits : 5;
-  const [f, setF] = useState({ business: '', owner: '', phone: '', username: '', password: '' });
+  const [f, setF] = useState({ business: '', owner: '', phone: '', username: '', password: '', referral: '' });
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -471,7 +498,7 @@ function SignupScreen({ onDone, onLogin }) {
     setError('');
     const r = await signUp(f);
     if (!r.ok) { setBusy(false); setError(r.error); return; }
-    toast(r.free > 0 ? 'Welcome! You have ' + r.free + ' free bookings.' : 'Welcome to DJ Khata!');
+    toast(r.free > 0 ? 'Welcome! You have ' + r.free + ' free bookings' + (r.bonus ? ' (' + r.bonus + ' from your referral)' : '') + '.' : 'Welcome to DJ Khata!');
     await onDone();
     setBusy(false);
   };
@@ -486,8 +513,10 @@ function SignupScreen({ onDone, onLogin }) {
         <BusinessFields f={f} set={set} />
         <Field label="Username (for logging in)" value={f.username} onChangeText={(v) => set('username')(v.toLowerCase().replace(/\s/g, ''))} autoCapitalize="none" placeholder="ravanmusic" />
         <Field label="Password (at least 8 characters)" value={f.password} onChangeText={set('password')} secureTextEntry autoCapitalize="none" />
+        <Field label="Referral code (optional)" value={f.referral} onChangeText={(v) => set('referral')(v.toLowerCase().replace(/\s/g, ''))} autoCapitalize="none" placeholder="Username of the business that invited you" />
         {error ? <T size={13} weight="700" color={c.bad}>{error}</T> : null}
         <Btn title={busy ? 'Creating account…' : 'Create account'} onPress={go} disabled={busy} />
+        <Legal />
       </Card>
       <SwitchLink text="Already have an account?" link="Log in" onPress={onLogin} />
     </Full>
@@ -525,6 +554,111 @@ function SetupBusinessScreen({ onDone, onLogout }) {
   );
 }
 
+// Links to the terms and privacy policy (set in the admin panel). Shown under sign-up.
+function Legal() {
+  const c = useTheme();
+  const info = useAppInfo();
+  if (!info || (!info.terms_url && !info.privacy_url)) return null;
+  const open = (u) => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.open(u, '_blank') : Linking.openURL(u).catch(() => {}));
+  return (
+    <T muted size={12} style={{ textAlign: 'center' }}>
+      By creating an account you agree to the{' '}
+      {info.terms_url ? <T size={12} weight="800" color={c.accent} onPress={() => open(info.terms_url)}>Terms</T> : 'Terms'}
+      {' '}and{' '}
+      {info.privacy_url ? <T size={12} weight="800" color={c.accent} onPress={() => open(info.privacy_url)}>Privacy policy</T> : 'Privacy policy'}.
+    </T>
+  );
+}
+
+// Forgot password: a code by SMS to the business's mobile, or (until SMS is set up) WhatsApp the DJ Khata team.
+function ForgotScreen({ onBack }) {
+  const c = useTheme();
+  const info = useAppInfo();
+  const [u, setU] = useState('');
+  const [step, setStep] = useState('ask'); // ask | code | whatsapp | done
+  const [masked, setMasked] = useState('');
+  const [code, setCode] = useState('');
+  const [pw, setPw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const call = async (body) => {
+    try {
+      const r = await request('/functions/v1/account', { body });
+      return r.data || {};
+    } catch (e) {
+      return { error: 'No internet. Connect to mobile data or Wi-Fi and try again.' };
+    }
+  };
+  const ask = async () => {
+    setBusy(true); setError('');
+    const d = await call({ action: 'request', username: normUsername(u) });
+    setBusy(false);
+    if (d.ok) { setMasked(d.masked || ''); setStep('code'); return; }
+    if (d.reason === 'no_sms' || d.reason === 'no_phone') { setStep('whatsapp'); return; }
+    setError(d.error || 'Couldn’t send the code. Try again.');
+  };
+  const verify = async () => {
+    setBusy(true); setError('');
+    const d = await call({ action: 'verify', username: normUsername(u), code, password: pw });
+    setBusy(false);
+    if (d.ok) { setStep('done'); return; }
+    setError(d.error || 'Couldn’t change the password. Try again.');
+  };
+  const wa = info && info.whatsapp ? String(info.whatsapp).replace(/\D/g, '').replace(/^(\d{10})$/, '91$1') : '';
+  const waText = 'Hello, please reset my DJ Khata password. Username: ' + normUsername(u);
+  return (
+    <Full>
+      <Brand small />
+      <T size={20} weight="900" style={{ textAlign: 'center' }}>Reset your password</T>
+      <Card style={{ gap: 14 }}>
+        {step === 'ask' ? (
+          <>
+            <Field label="Username" value={u} onChangeText={setU} autoCapitalize="none" placeholder="yourbusiness" />
+            <Btn title={busy ? 'Sending…' : 'Send me a code'} onPress={ask} disabled={busy || !u.trim()} />
+            <T muted size={12.5}>We send a 6-digit code by SMS to the mobile number of your business.</T>
+          </>
+        ) : null}
+        {step === 'code' ? (
+          <>
+            <T>{'Code sent by SMS to ' + masked + '. It works for 10 minutes.'}</T>
+            <Field label="6-digit code" value={code} onChangeText={(v) => setCode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" />
+            <Field label="New password (at least 8 characters)" value={pw} onChangeText={setPw} secureTextEntry autoCapitalize="none" />
+            <Btn title={busy ? 'Saving…' : 'Set new password'} onPress={verify} disabled={busy || code.length !== 6 || pw.length < 8} />
+            <SwitchLink text="No SMS?" link="Send again" onPress={ask} />
+          </>
+        ) : null}
+        {step === 'whatsapp' ? (
+          <>
+            <T>Ask the DJ Khata team to reset it. They will send you a new password.</T>
+            {wa ? <Btn title="Message on WhatsApp" onPress={() => { const url = 'https://wa.me/' + wa + '?text=' + encodeURIComponent(waText); if (Platform.OS === 'web' && typeof window !== 'undefined') window.open(url, '_blank'); else Linking.openURL(url).catch(() => {}); }} /> : <T muted>Contact the DJ Khata team.</T>}
+          </>
+        ) : null}
+        {step === 'done' ? (
+          <>
+            <T weight="800" color={c.good}>Password changed. Log in with your new password.</T>
+            <Btn title="Back to log in" onPress={onBack} />
+          </>
+        ) : null}
+        {error ? <T size={13} weight="700" color={c.bad}>{error}</T> : null}
+      </Card>
+      {step !== 'done' ? <SwitchLink text="Remembered it?" link="Log in" onPress={onBack} /> : null}
+    </Full>
+  );
+}
+
+// Shown instead of the app when this build is older than the minimum set in the admin panel.
+function UpdateScreen({ info }) {
+  const go = () => { if (info.update_url) Linking.openURL(info.update_url).catch(() => {}); };
+  return (
+    <Full>
+      <Brand />
+      <T size={21} weight="900" style={{ textAlign: 'center' }}>Please update DJ Khata</T>
+      <T muted style={{ textAlign: 'center' }}>{info.update_note || 'This version is too old. Install the new version to keep using the app. Your data stays on this phone.'}</T>
+      {info.update_url ? <Btn title="Update now" onPress={go} /> : null}
+    </Full>
+  );
+}
+
 const STOP = {
   blocked: ['ban', 'This account is blocked', (b) => (b || 'This business') + ' can’t use DJ Khata right now. Contact the DJ Khata team to unblock it.'],
   offline_expired: ['cloud-offline-outline', 'Connect to the internet', () => 'DJ Khata checks your login at least once every ' + OFFLINE_DAYS + ' days. Turn on mobile data or Wi-Fi, then tap Try again. Your data is safe on this phone.'],
@@ -556,6 +690,9 @@ export function AuthGate({ children }) {
   const store = useStore();
   const [st, setSt] = useState(saasEnabled() ? { state: 'loading' } : { state: 'ok' });
   const [signup, setSignup] = useState(false);
+  const [forgot, setForgot] = useState(false);
+  const [info, setInfo] = useState(null);
+  useEffect(() => { if (saasEnabled()) appInfo().then(setInfo); }, [st.state]);
   const lastCheck = useRef(0);
 
   const run = useCallback(async () => {
@@ -595,12 +732,15 @@ export function AuthGate({ children }) {
 
   const logout = () => signOut();
 
+  if (st.state === 'ok' && !mismatch && info && Number(info.min_version_code) > VERSION_CODE) return <UpdateScreen info={info} />;
   if (st.state === 'ok' && !mismatch) return children;
   if (st.state === 'loading') return <Full><Brand /></Full>;
   if (st.state === 'login') {
     return signup
       ? <SignupScreen onDone={async () => { setSignup(false); await run(); }} onLogin={() => setSignup(false)} />
-      : <LoginScreen note={st.note} onDone={run} onSignup={() => setSignup(true)} />;
+      : forgot
+        ? <ForgotScreen onBack={() => setForgot(false)} />
+        : <LoginScreen note={st.note} onDone={run} onSignup={() => setSignup(true)} onForgot={() => setForgot(true)} />;
   }
   if (st.state === 'no_business') return <SetupBusinessScreen onDone={run} onLogout={logout} />;
   if (mismatch) {

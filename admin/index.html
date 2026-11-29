@@ -187,7 +187,8 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     <div class="brand"><div class="mark">DJ</div><b>DJ Khata Admin</b></div>
     <nav class="tabs" role="tablist" aria-label="Sections">
       <button role="tab" id="tabBiz" aria-selected="true">Businesses</button>
-      <button role="tab" id="tabPay" aria-selected="false">Price &amp; payment</button>
+      <button role="tab" id="tabRev" aria-selected="false">Revenue</button>
+      <button role="tab" id="tabPay" aria-selected="false">Settings</button>
     </nav>
     <div class="who"><span id="whoName"></span><button class="btn small" id="refresh" title="Load the latest numbers">Refresh</button><button class="btn small" id="logout">Log out</button></div>
   </header>
@@ -205,6 +206,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
           <label class="sort">Sort
             <select id="sort"><option value="new">Newest sign-ups</option><option value="active">Last active</option><option value="credits">Fewest credits</option><option value="bookings">Most bookings</option><option value="name">Name A–Z</option></select>
           </label>
+          <button class="btn" id="exportBtn" title="Download all businesses as a spreadsheet">Export to Excel</button>
           <button class="btn primary" id="newBtn">+ New business</button>
         </div>
         <div class="chips" id="chips" role="group" aria-label="Filter"></div>
@@ -215,6 +217,12 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
         <div class="list-foot" id="listFoot"></div>
       </section>
       <aside class="detail" id="detail" aria-label="Selected business"></aside>
+    </div>
+  </section>
+
+  <section id="viewRev" hidden>
+    <div class="page" style="max-width:1000px">
+      <div class="card" id="revCard"></div>
     </div>
   </section>
 
@@ -238,6 +246,50 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
           <div id="rzpStatus" class="note"></div>
         </div>
         <div id="setPreview" class="note"></div>
+
+        <div class="panel" style="background: var(--soft-bg)">
+          <h3>Invite &amp; earn</h3>
+          <label class="f">Credits for a referral (each side)<input name="referral_credits" type="number" min="0" max="1000"></label>
+          <span class="note">A new business that signs up with another's username as its referral code gets these extra free credits, and the business that invited it gets the same when the new one makes its first booking. 0 turns referrals off.</span>
+        </div>
+
+        <div class="panel" style="background: var(--soft-bg)">
+          <h3>Announcement</h3>
+          <label class="f">Message on everyone's Home screen<textarea name="announcement" maxlength="500" placeholder="New: Hindi is now available. Business details → Appearance."></textarea></label>
+          <span class="note">Each business sees it until they close it. Change the text to show it again; leave it empty to show nothing.</span>
+        </div>
+
+        <div class="panel" style="background: var(--soft-bg)">
+          <h3>App updates</h3>
+          <div class="grid2">
+            <label class="f">Latest version number<input name="latest_version_code" type="number" min="0" placeholder="5"></label>
+            <label class="f">Minimum version number<input name="min_version_code" type="number" min="0" placeholder="0"></label>
+            <label class="f">Update link<input name="update_url" placeholder="https://play.google.com/store/apps/details?id=com.djkhata.app"></label>
+          </div>
+          <label class="f">Update message<input name="update_note" maxlength="300" placeholder="Faster sync and Hindi language."></label>
+          <span class="note">The version number is the Android build number (DJ Khata 1.0.4 is 5). Phones older than the latest see "A new version is ready"; phones older than the minimum must update before using the app.</span>
+        </div>
+
+        <div class="panel" style="background: var(--soft-bg)">
+          <h3>Credit receipts</h3>
+          <div class="grid2">
+            <label class="f">Your business name<input name="seller_name" placeholder="DJ Khata"></label>
+            <label class="f">Your GSTIN (optional)<input name="seller_gstin" maxlength="15" placeholder="21ABCDE1234F1Z5"></label>
+            <label class="f">GST % included in the price<input name="gst_percent" type="number" min="0" max="28" step="0.5" placeholder="18"></label>
+          </div>
+          <label class="f">Your address<input name="seller_address" maxlength="300"></label>
+          <span class="note">Printed on the receipt businesses can download after paying online. With a GSTIN and GST %, it becomes a tax invoice showing the GST inside the price.</span>
+        </div>
+
+        <div class="panel" style="background: var(--soft-bg)">
+          <h3>Terms &amp; privacy</h3>
+          <div class="grid2">
+            <label class="f">Terms link<input name="terms_url" placeholder="https://your-site/terms.html"></label>
+            <label class="f">Privacy policy link<input name="privacy_url" placeholder="https://your-site/privacy.html"></label>
+          </div>
+          <span class="note">Shown under sign-up in the app. The pages are in this folder (terms.html, privacy.html).</span>
+        </div>
+
         <div><button class="btn primary" type="submit" id="setSave">Save</button></div>
       </form>
     </div>
@@ -259,7 +311,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   };
   var cfg = { url: SUPABASE_URL || store.get('djk.admin.url') || '', key: SUPABASE_ANON_KEY || store.get('djk.admin.key') || '' };
   var session = null;
-  var data = [], stats = {}, settings = {}, razorpay = {};
+  var data = [], stats = {}, settings = {}, razorpay = {}, revenue = null;
   var ui = { filter: 'all', selected: null, limit: 50, panel: null, share: null };
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
@@ -356,6 +408,8 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
       (d.stats || []).forEach(function (x) { stats[x.business_id] = x; });
       settings = d.settings || {};
       razorpay = d.razorpay || {};
+      revenue = d.revenue || null;
+      if (!$('viewRev').hidden) renderRevenue();
       if (ui.selected && !data.some(function (b) { return b.id === ui.selected; })) ui.selected = null;
       render();
     } catch (e) {
@@ -666,11 +720,59 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     }
   });
 
+  // ---- Revenue ----
+  function rupees(n) { return '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN'); }
+  function renderRevenue() {
+    var r = revenue;
+    if (!r) { $('revCard').innerHTML = '<p class="note">Loading…</p>'; return; }
+    var days = r.days || [], months = r.months || [];
+    var top = Math.max.apply(null, days.map(function (d) { return Number(d.rupees) || 0; }).concat([1]));
+    var credits30 = days.reduce(function (a, d) { return a + (Number(d.credits) || 0); }, 0);
+    var rupees30 = days.reduce(function (a, d) { return a + (Number(d.rupees) || 0); }, 0);
+    var dd = function (t) { return new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }); };
+    $('revCard').innerHTML =
+      '<h2>Revenue</h2>' +
+      '<div class="boxes" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr))">' +
+        [['Online this month', rupees(r.online_this_month)], ['Online, last 30 days', rupees(rupees30)], ['Online, all time', rupees(r.online_total)], ['Credits sold, last 30 days', credits30]]
+          .map(function (b) { return '<div class="box"><b>' + b[1] + '</b><span>' + b[0] + '</span></div>'; }).join('') +
+      '</div>' +
+      '<div><div class="l note" style="font-weight:700;margin-bottom:6px">Online payments per day · last 30 days</div>' +
+      '<div class="spark" style="height:120px" role="img" aria-label="Online payments per day for the last 30 days">' + days.map(function (d) {
+        var v = Number(d.rupees) || 0;
+        return '<i class="' + (v ? '' : 'z') + '" style="height:' + Math.max(2, Math.round(v / top * 120)) + 'px" title="' + dd(d.day) + ': ' + rupees(v) + ' · ' + (Number(d.credits) || 0) + ' credits sold"></i>';
+      }).join('') + '</div><div class="spark-axis"><span>' + (days[0] ? dd(days[0].day) : '') + '</span><span>Today</span></div></div>' +
+      '<div class="table"><div class="thead" style="grid-template-columns:1.2fr 1fr 1fr 1fr;min-width:0"><span>Month</span><span>Online payments</span><span>Credits sold</span><span>Sign-ups</span></div>' +
+      months.slice().reverse().map(function (m) {
+        var label = new Date(m.month + '-01').toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+        return '<div class="row" style="grid-template-columns:1.2fr 1fr 1fr 1fr;min-width:0;cursor:default"><span class="n">' + esc(label) + '</span><span class="num">' + rupees(m.rupees) + '</span><span class="num">' + (Number(m.credits) || 0) + '</span><span class="num">' + (Number(m.signups) || 0) + '</span></div>';
+      }).join('') + '</div>' +
+      '<p class="note" style="margin:0">Credits sold counts online payments and credits you added by hand (top-ups). Free and referral credits are not counted.</p>';
+  }
+
+  // ---- Export all businesses (opens in Excel) ----
+  function exportCsv() {
+    var cell = function (v) { var t = String(v == null ? '' : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+    var head = ['Business', 'Owner', 'Mobile', 'Usernames', 'Joined', 'How joined', 'Status', 'Credits left', 'Bookings made', 'Credits bought', 'Free credits', 'Phones', 'Last active', 'Notes'];
+    var lines = [head.join(',')].concat(data.map(function (b) {
+      var x = st(b);
+      return [b.name, b.owner_name, b.phone, (b.accounts || []).map(function (a) { return a.username; }).join(' '), dayTime(b.created_at), b.source === 'signup' ? 'Signed up in the app' : 'Added by admin',
+        b.blocked ? 'Blocked' : 'Active', credits(b), x.bookings || 0, x.bought || 0, x.free || 0, x.phones || 0, x.last_active ? dayTime(x.last_active) : '', b.notes].map(cell).join(',');
+    }));
+    var blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'dj-khata-businesses-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 2000);
+    flash(data.length + ' businesses exported.');
+  }
+
   // ---- Tabs, settings, wiring ----
   function tab(which) {
-    $('tabBiz').setAttribute('aria-selected', which === 'biz'); $('tabPay').setAttribute('aria-selected', which === 'pay');
-    show('viewBiz', which === 'biz'); show('viewPay', which === 'pay');
+    $('tabBiz').setAttribute('aria-selected', which === 'biz'); $('tabPay').setAttribute('aria-selected', which === 'pay'); $('tabRev').setAttribute('aria-selected', which === 'rev');
+    show('viewBiz', which === 'biz'); show('viewPay', which === 'pay'); show('viewRev', which === 'rev');
     if (which === 'pay') fillSettings();
+    if (which === 'rev') renderRevenue();
   }
   function fillSettings() {
     var f = $('setForm');
@@ -679,6 +781,8 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     f.packs.value = (settings.packs || [10, 25, 50, 100]).join(', ');
     f.upi_id.value = settings.upi_id || ''; f.payee_name.value = settings.payee_name || ''; f.whatsapp.value = settings.whatsapp || ''; f.note.value = settings.note || '';
     f.online_payments.checked = !!settings.online_payments;
+    ['referral_credits', 'latest_version_code', 'min_version_code', 'gst_percent'].forEach(function (k) { f[k].value = settings[k] != null ? Number(settings[k]) : ''; });
+    ['announcement', 'update_url', 'update_note', 'seller_name', 'seller_gstin', 'seller_address', 'terms_url', 'privacy_url'].forEach(function (k) { f[k].value = settings[k] || ''; });
     var rz = razorpay || {};
     $('rzpStatus').innerHTML = rz.keys
       ? 'Razorpay keys: <b>' + (rz.mode === 'live' ? 'live (real money)' : 'test mode (no real money)') + '</b> · Webhook: <b>' + (rz.webhook ? 'set' : 'not set') + '</b>' + (rz.webhook ? '' : '. Payments still work: the app checks with Razorpay while the business waits.')
@@ -693,17 +797,23 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   }
   $('tabBiz').onclick = function () { tab('biz'); };
   $('tabPay').onclick = function () { tab('pay'); };
+  $('tabRev').onclick = function () { tab('rev'); };
   $('setForm').addEventListener('input', preview);
   $('setForm').onsubmit = async function (e) {
     e.preventDefault();
     var fd = new FormData($('setForm'));
     $('setSave').disabled = true;
     try {
-      await admin('save_settings', { free_credits: Number(fd.get('free_credits')), price_per_credit: Number(fd.get('price_per_credit')), packs: fd.get('packs'), upi_id: fd.get('upi_id'), payee_name: fd.get('payee_name'), whatsapp: fd.get('whatsapp'), note: fd.get('note'), online_payments: $('setForm').online_payments.checked });
+      await admin('save_settings', { free_credits: Number(fd.get('free_credits')), price_per_credit: Number(fd.get('price_per_credit')), packs: fd.get('packs'), upi_id: fd.get('upi_id'), payee_name: fd.get('payee_name'), whatsapp: fd.get('whatsapp'), note: fd.get('note'), online_payments: $('setForm').online_payments.checked,
+        referral_credits: Number(fd.get('referral_credits') || 0), latest_version_code: Number(fd.get('latest_version_code') || 0), min_version_code: Number(fd.get('min_version_code') || 0),
+        update_url: fd.get('update_url'), update_note: fd.get('update_note'), announcement: fd.get('announcement'),
+        seller_name: fd.get('seller_name'), seller_gstin: fd.get('seller_gstin'), seller_address: fd.get('seller_address'), gst_percent: Number(fd.get('gst_percent') || 0),
+        terms_url: fd.get('terms_url'), privacy_url: fd.get('privacy_url') });
       await load(); fillSettings(); flash('Saved. The app shows these on the Buy credits screen.');
     } catch (err) { flash(err.message, 'err'); }
     $('setSave').disabled = false;
   };
+  $('exportBtn').onclick = exportCsv;
   $('newBtn').onclick = function () { ui.panel = { kind: 'new' }; ui.share = null; renderDetail(); $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('search').oninput = function () { ui.limit = 50; renderList(); };
   $('sort').onchange = renderList;

@@ -127,9 +127,9 @@ export function StoreProvider({ children }) {
       },
       // ---- Two-phone sync ----
       // Mark every record as "to send" (first time this phone shares its data).
-      markAllForSync: () => setRaw((s) => markAll(s)),
+      markAllForSync: (opts) => setRaw((s) => markAll(s, opts)),
       // Apply changes that came from the other phone. Does not mark them "to send" again.
-      applyRemote: (changes, sent, serverNow) => setRaw((s) => applyRemoteChanges(s, changes, sent, serverNow)),
+      applyRemote: (changes, sent, serverNow, cursorKey) => setRaw((s) => applyRemoteChanges(s, changes, sent, serverNow, cursorKey)),
       // Joining a business: start this phone empty, keep its own lock, theme and language.
       resetForJoin: (localSettings) =>
         setRaw((s) => ({
@@ -155,7 +155,7 @@ export const KINDS = ['projects', 'employees', 'ledger', 'expenses', 'items', 'm
 // Settings that belong to this phone only and are never shared.
 export const LOCAL_SETTINGS = ['lockPin', 'lockBio', 'theme', 'lang', 'remindersOn', 'remindAt', 'remindBalance', 'lastBackupAt',
   'sheetUrl', 'sheetSecret', 'sheetOn', 'sheetLastAt', 'sheetError', 'teamOn', 'teamCursor', 'teamLastAt', 'teamError', 'role', 'deviceId',
-  'signature', 'logo', 'settingsU', 'saasBusinessId'];
+  'signature', 'logo', 'settingsU', 'saasBusinessId', 'cloudCursor', 'cloudLastAt', 'cloudError', 'dismissedNotice', 'cloudInit'];
 export const sharedSettings = (st) => {
   const out = {};
   Object.keys(st || {}).forEach((k) => { if (!LOCAL_SETTINGS.includes(k)) out[k] = st[k]; });
@@ -189,13 +189,16 @@ export function track(prev, next) {
   return out;
 }
 
-export function markAll(s) {
+// Marks every record (and, unless opts.settings is false, the shared settings) to be sent.
+export function markAll(s, opts = {}) {
   const now = Date.now();
-  const dirty = {};
+  const dirty = { ...((s.sync && s.sync.dirty) || {}) };
   const out = { ...s };
   KINDS.forEach((k) => { out[k] = (s[k] || []).map((x) => { dirty[k + ':' + x.id] = true; return x.u ? x : { ...x, u: now }; }); });
-  dirty['settings:main'] = true;
-  out.settings = { ...s.settings, settingsU: s.settings.settingsU || now };
+  if (opts.settings !== false) {
+    dirty['settings:main'] = true;
+    out.settings = { ...s.settings, settingsU: s.settings.settingsU || now };
+  }
   out.sync = { dirty, tomb: { ...((s.sync && s.sync.tomb) || {}) } };
   return out;
 }
@@ -210,7 +213,8 @@ function keepLocalPictures(remote, local) {
   return r;
 }
 
-export function applyRemoteChanges(s, changes, sent, serverNow) {
+// cursorKey: where this phone remembers how far it has fetched (cloudCursor for cloud sync).
+export function applyRemoteChanges(s, changes, sent, serverNow, cursorKey = 'teamCursor') {
   const out = { ...s, sync: { dirty: { ...s.sync.dirty }, tomb: { ...s.sync.tomb } } };
   (changes || []).forEach((ch) => {
     const [kind, ...rest] = String(ch.key).split(':');
@@ -245,7 +249,9 @@ export function applyRemoteChanges(s, changes, sent, serverNow) {
     const cur = kind === 'settings' ? out.settings.settingsU : ((out[kind] || []).find((x) => x.id === id) || {}).u || out.sync.tomb[key];
     if (Number(cur || 0) <= Number(u)) delete out.sync.dirty[key];
   });
-  out.settings = { ...out.settings, teamCursor: serverNow, teamLastAt: new Date().toISOString(), teamError: '' };
+  out.settings = cursorKey === 'cloudCursor'
+    ? { ...out.settings, cloudCursor: serverNow, cloudLastAt: new Date().toISOString(), cloudError: '' }
+    : { ...out.settings, teamCursor: serverNow, teamLastAt: new Date().toISOString(), teamError: '' };
   return out;
 }
 

@@ -12,10 +12,9 @@ import { ToastHost, Icon, T, useLang } from './src/components/ui';
 import { tr } from './src/i18n';
 import { LockGate } from './src/lock';
 import { AuthGate } from './src/saas';
+import { CloudSync } from './src/cloudSync';
 import BuyCreditsScreen from './src/screens/BuyCreditsScreen';
 import { ReminderScheduler } from './src/reminders';
-import { SheetAutoSync } from './src/sheetsSync';
-import { TeamSync } from './src/teamSync';
 import AttendanceScreen from './src/screens/AttendanceScreen';
 
 import HomeScreen from './src/screens/HomeScreen';
@@ -139,8 +138,7 @@ function Root() {
   return (
     <NavigationContainer theme={navTheme} ref={navRef}>
       <ReminderScheduler />
-      <SheetAutoSync />
-      <TeamSync />
+      <CloudSync />
       <StatusBar style={c.dark ? 'light' : 'dark'} />
       <Stack.Navigator screenOptions={header}>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />

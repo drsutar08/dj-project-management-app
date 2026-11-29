@@ -90,7 +90,53 @@ notices it first, and the amount always comes from your price, never from the ph
 - **Phones**: no limit. Every phone is listed in the admin panel.
 - **No internet**: the app keeps working for up to 7 days. Up to 3 new bookings can be saved offline if credits are
   left; they use credits when the phone is back online.
-- **Log out** (Business details → DJ Khata account) keeps the bookings on the phone.
+- **Log out** (Business details → bottom of the page) keeps the bookings on the phone.
+- **Cloud sync**: bookings, staff, payments, expenses, stock and business settings are saved to the business's
+  space on the server (table `cloud_records`). Every phone logged in to the same business sees the same data, and a
+  new phone gets everything after logging in. The newest change to a record wins. Photos (documents, bill photos,
+  signature, logo) stay on the phone they were added on. Business details → Cloud sync shows when it last synced.
+- **Invite & earn**: a business's referral code is its username. A new business that signs up with it gets the
+  referral credits as extra free bookings (only on a new phone), and the inviter gets the same number when the new
+  business makes its first booking. Set the number, or 0 to stop it, in the admin panel → Settings.
+- **Forgot password**: login screen → Forgot password? → a 6-digit code by SMS to the business's mobile (works for
+  10 minutes; 5 codes a day, 5 tries a code). Until SMS is set up (below), it offers to WhatsApp you instead.
+- **Receipts**: after paying online, Buy credits → Your purchases → Receipt makes a PDF. With your GSTIN and GST %
+  (admin panel → Settings → Credit receipts) it is a tax invoice; the business's own GSTIN (Business profile) is
+  printed as the buyer.
+- **Languages**: English, Hindi and Odia (Business details → Appearance). Bills and receipts stay in English.
+- **Updates and announcements**: admin panel → Settings. Phones older than the "latest version" see a "new version
+  is ready" banner with your link; phones older than the "minimum version" must update first. An announcement shows
+  on every Home screen until it is closed.
+
+## Forgot password by SMS (optional)
+1. Create an account at [msg91.com](https://msg91.com) and complete DLT registration for SMS in India (MSG91
+   guides you; it needs your PAN and a business or individual sender ID).
+2. Create an **OTP template** whose text contains `##OTP##`, for example
+   "##OTP## is your DJ Khata code. It works for 10 minutes." Note its **template ID**.
+3. Supabase → Edge Functions → Secrets → add `MSG91_AUTHKEY` (MSG91 → API → Auth key) and `MSG91_TEMPLATE_ID`.
+4. Try it: app → Log in → Forgot password? The code arrives by SMS. Each SMS costs a few paise.
+
+## Admin panel and policy pages online (optional)
+The `admin` folder holds the admin panel (`index.html`), the **Privacy policy** (`privacy.html`) and the
+**Terms of use** (`terms.html`). Fill in the **[placeholders]** in both pages (your name, address, email, WhatsApp,
+city), then:
+1. Go to [app.netlify.com/drop](https://app.netlify.com/drop) and drag the whole `admin` folder onto the page.
+2. Netlify gives you an address like `https://dj-khata-abc.netlify.app`. Rename it in Site settings if you like.
+3. Admin panel → Settings → Terms & privacy: paste `https://…/terms.html` and `https://…/privacy.html`. The app then
+   shows them under sign-up. The Play Store and Razorpay also ask for the privacy policy link.
+The admin page itself is safe online: only logins listed as admins can see anything.
+
+## Revenue and exports (admin panel)
+- **Revenue** tab: online payments this month, last 30 days and all time, a chart of payments per day, and a
+  table of the last 12 months (online payments, credits sold, sign-ups).
+- **Export to Excel** (Businesses tab) downloads every business with owner, mobile, username, join date, status,
+  credits, bookings, credits bought, phones and last active as a CSV that opens in Excel.
+
+## Moving to the new app ID
+From 1.0.4 the Android app is `com.djkhata.app` (it was `com.regalmusic.manager`). Phones install it as a new app,
+so the old one stays until you uninstall it. To move a phone's data: in the **old** app, Business details → Backup →
+Save backup file; in the **new** app, log in, then Backup & restore → Restore from backup file. Cloud sync then sends
+everything up, and every other phone of that business gets it.
 
 ## Costs
 The Supabase **free plan** covers this (50,000 users). Free projects are **paused after 7 days with no use**; while

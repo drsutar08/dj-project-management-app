@@ -2,22 +2,22 @@
   "expo": {
     "name": "DJ Khata",
     "slug": "regal-music-manager",
-    "version": "1.0.3",
+    "version": "1.0.4",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "com.regalmusic.manager"
+      "bundleIdentifier": "com.djkhata.app"
     },
     "android": {
-      "package": "com.regalmusic.manager",
+      "package": "com.djkhata.app",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundImage": "./assets/adaptive-background.png",
         "backgroundColor": "#8e0d22"
       },
-      "versionCode": 4,
+      "versionCode": 5,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.USE_BIOMETRIC",

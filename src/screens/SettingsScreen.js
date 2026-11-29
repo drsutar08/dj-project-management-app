@@ -10,15 +10,17 @@ import { BILL_COLORS, billLogo, billPalette, isHexColor, normHex } from '../bill
 import { bioAvailable, hashPin, PIN_LENGTH } from '../lock';
 import { isUpiId } from '../upi';
 import { LANGS } from '../i18n';
+import ListEditor from '../components/ListEditor';
+import { DEFAULT_SETTINGS } from '../defaults';
 import appConfig from '../../app.json';
-import { AccountCard } from '../saas';
+import { readSession, saasEnabled, signOut, useAppInfo, useCredits } from '../saas';
+import { syncNow } from '../cloudSync';
+import { daysSince } from '../backup';
 
 // The version shown at the bottom of this screen, read from app.json (the same values the build uses).
 const APP_NAME = appConfig.expo.name;
 const APP_VERSION = appConfig.expo.version + (appConfig.expo.android && appConfig.expo.android.versionCode ? ' (' + appConfig.expo.android.versionCode + ')' : '');
 import BackupCard from '../components/BackupCard';
-import SheetCard from '../components/SheetCard';
-import TeamCard from '../components/TeamCard';
 import EffectsCard from '../components/EffectsCard';
 import { askPermission, DEFAULT_REMIND_AT, notificationsSupported } from '../reminders';
 
@@ -60,7 +62,7 @@ function RemindersCard() {
   );
 }
 
-// App lock (PIN, fingerprint) and how much of the Aadhaar number prints on bills.
+// App lock (PIN, fingerprint).
 function PrivacyCard() {
   const c = useTheme();
   const { settings, saveSettings } = useStore();
@@ -125,16 +127,11 @@ function PrivacyCard() {
           <Chips options={opts([[false, 'PIN only'], [true, 'Allow fingerprint']])} value={!!settings.lockBio} onChange={(v) => saveSettings({ lockBio: v })} />
         </View>
       ) : null}
-      <View style={{ gap: 8 }}>
-        <T muted size={12.5} weight="700">Aadhaar number on bills and receipts</T>
-        <Chips options={opts([[false, 'Full number'], [true, 'Last 4 digits only']])} value={!!settings.maskAadhaar} onChange={(v) => saveSettings({ maskAadhaar: v })} />
-      </View>
     </Card>
   );
 }
 const FRowLike = ({ children }) => <View style={{ flexDirection: 'row', gap: 12 }}>{children}</View>;
 
-const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boolean);
 
 // Signatures are stored inside the app data (and backups) as an image data URL, so keep them small.
 const MAX_SIGNATURE_CHARS = 600000; // about 450 KB of image
@@ -172,8 +169,8 @@ function LogoCard() {
   };
 
   return (
-    <Card style={{ gap: 12 }}>
-      <T weight="800" size={17}>Logo on the bill</T>
+    <View style={{ gap: 12 }}>
+      <FSec>Logo</FSec>
       <T muted size={13}>Shows next to your business name on every bill, payment receipt and PDF.</T>
       <Chips
         options={opts([['app', 'App logo'], ['custom', 'My own logo']])}
@@ -192,7 +189,7 @@ function LogoCard() {
         </BtnRow>
       ) : null}
       {mode === 'custom' ? <T muted size={12.5}>A square logo with a plain or transparent background looks best. It is resized for you.</T> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -212,8 +209,8 @@ function ReceiptColorCard() {
   };
 
   return (
-    <Card style={{ gap: 12 }}>
-      <T weight="800" size={17}>Receipt colour</T>
+    <View style={{ gap: 12 }}>
+      <FSec>Colour</FSec>
       <T muted size={13}>The colour of the bill’s header, titles and balance bar, on screen and in the PDF.</T>
 
       {/* Live preview of the header */}
@@ -266,7 +263,7 @@ function ReceiptColorCard() {
       />
       {code && !isHexColor(code) ? <T size={12} color={c.bad}>Write 6 letters or numbers after #, like #0a7d3c.</T> : null}
       {isCustom && isHexColor(code) ? <T muted size={12}>Very light colours are made darker so the white text on the bill stays easy to read.</T> : null}
-    </Card>
+    </View>
   );
 }
 
@@ -301,8 +298,8 @@ function SignatureCard() {
   };
 
   return (
-    <Card style={{ gap: 12 }}>
-      <T weight="800" size={17}>Authorised signature</T>
+    <View style={{ gap: 12 }}>
+      <FSec>Authorised signature</FSec>
       <T muted size={13}>Sign on white paper with a dark pen, take a photo, and crop it close to the signature. It prints above “Authorised signature” on every receipt and bill.</T>
       <Pressable
         onPress={pick}
@@ -342,106 +339,344 @@ function SignatureCard() {
         placeholder="Owner or manager name"
         autoCapitalize="words"
       />
+    </View>
+  );
+}
+
+// Logo, colour and signature together: everything about how bills and receipts look.
+function BillLookCard() {
+  return (
+    <Card style={{ gap: 18 }}>
+      <T weight="800" size={17}>Bill & receipt look</T>
+      <LogoCard />
+      <ReceiptColorCard />
+      <SignatureCard />
     </Card>
   );
 }
 
-export default function SettingsScreen({ navigation }) {
-  const { settings, saveSettings, projects } = useStore();
-  const c = useTheme();
-  const manager = settings.role === 'manager';
-  const [f, setF] = useState({
-    ...settings,
-    segments: settings.segments.join('\n'),
-    roles: settings.roles.join('\n'),
-    invCategories: (settings.invCategories || []).join('\n'),
-    expenseCategories: (settings.expenseCategories || []).join('\n'),
-    rules: (settings.rules || []).join('\n'),
-  });
-  const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
+// Rules printed at the bottom of every bill, edited like the Effects list.
+function BillRulesCard() {
+  const { settings, saveSettings } = useStore();
+  const [title, setTitle] = useState(settings.rulesTitle || '');
+  return (
+    <Card style={{ gap: 12 }}>
+      <T weight="800" size={17}>Bill rules</T>
+      <T muted size={13}>Printed at the bottom of every bill, numbered.</T>
+      <Field label="Rules heading" value={title} onChangeText={(v) => { setTitle(v); saveSettings({ rulesTitle: v.trim() }); }} placeholder="Terms & conditions" />
+      <ListEditor k="rules" placeholder="e.g. Advance is not refundable." long />
+    </Card>
+  );
+}
 
+// ---------- Sections (each opens as its own screen from the menu) ----------
+function NumbersSection({ projects }) {
+  const c = useTheme();
+  const { settings, saveSettings } = useStore();
+  const [prefix, setPrefix] = useState(settings.serialPrefix || '');
+  const savePrefix = () => { saveSettings({ serialPrefix: String(prefix || '').trim().toUpperCase() }); toast('Booking numbers saved'); };
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+        <Field label="Prefix" value={prefix} onChangeText={setPrefix} placeholder={serialPrefix({ name: settings.name })} autoCapitalize="characters" />
+        <Pressable onPress={savePrefix} accessibilityRole="button" accessibilityLabel="Save prefix"
+          style={({ pressed }) => ({ width: 76, height: 48, borderRadius: 14, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}>
+          <T weight="800" color={c.accentInk}>Save</T>
+        </Pressable>
+      </View>
+      <T muted size={12.5}>
+        Next booking number: <T size={12.5} weight="800" color={c.accent}>{nextSerial(projects, { name: settings.name, serialPrefix: prefix })}</T>. Leave empty to use your business initials with DJ. Numbers count up from 1 for each prefix.
+      </T>
+    </Card>
+  );
+}
+
+function ListsSection() {
+  return (
+    <Card style={{ gap: 24 }}>
+      <ListEditor k="segments" title="Business segments" hint="Shown as choices on every booking." placeholder="e.g. Wedding band" suggestions={DEFAULT_SETTINGS.segments} />
+      <ListEditor k="roles" title="Staff roles" hint="Choices when adding staff." placeholder="e.g. Generator operator" suggestions={DEFAULT_SETTINGS.roles} />
+      <ListEditor k="invCategories" title="Stock categories" hint="Groups for your stock items." placeholder="e.g. Fog machines" suggestions={DEFAULT_SETTINGS.invCategories} />
+      <ListEditor k="expenseCategories" title="Expense types" hint="Choices when adding an expense." placeholder="e.g. Staff food" suggestions={DEFAULT_SETTINGS.expenseCategories} />
+    </Card>
+  );
+}
+
+function AadhaarSection() {
+  const { settings, saveSettings } = useStore();
+  return (
+    <Card style={{ gap: 10 }}>
+      <T muted size={13}>How much of the customer’s Aadhaar number prints on bills and receipts.</T>
+      <Chips options={opts([[false, 'Full number'], [true, 'Last 4 digits only']])} value={!!settings.maskAadhaar} onChange={(v) => saveSettings({ maskAadhaar: v })} />
+    </Card>
+  );
+}
+
+function AppearanceSection() {
+  const { settings, saveSettings } = useStore();
+  return (
+    <Card style={{ gap: 10 }}>
+      <T muted size={12.5} weight="700">Theme</T>
+      <Chips options={opts([['light', 'Light'], ['dark', 'Dark'], ['system', 'Follow phone']])} value={settings.theme || 'light'} onChange={(v) => saveSettings({ theme: v })} />
+      <T muted size={12.5} weight="700">Language</T>
+      <Chips options={opts(LANGS)} value={settings.lang || 'en'} onChange={(v) => saveSettings({ lang: v })} />
+      <T muted size={12}>Screens, buttons and messages change language. Bills and receipts stay in English, with your own rules as written.</T>
+    </Card>
+  );
+}
+
+function ProfileSection({ navigation }) {
+  const { settings, saveSettings } = useStore();
+  const [f, setF] = useState({ ...settings });
+  const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const onSave = () => {
     if (String(f.upiId || '').trim() && !isUpiId(f.upiId)) return toast('UPI ID should look like name@bank, for example yourname@okaxis.');
+    const gstin = String(f.gstin || '').trim().toUpperCase();
+    if (gstin && !/^[0-9]{2}[A-Z0-9]{13}$/.test(gstin)) return toast('A GSTIN has 15 letters and numbers, like 21ABCDE1234F1Z5.');
     saveSettings({
-      serialPrefix: String(f.serialPrefix || '').trim().toUpperCase(),
-      name: f.name.trim(), tagline: f.tagline.trim(), regNo: String(f.regNo || '').trim(), phones: f.phones.trim(), address: f.address.trim(),
-      upiId: String(f.upiId || '').trim(), upiName: String(f.upiName || '').trim(),
-      segments: lines(f.segments), roles: lines(f.roles), invCategories: lines(f.invCategories), expenseCategories: lines(f.expenseCategories),
-      rulesTitle: f.rulesTitle.trim(), rules: lines(f.rules),
+      name: String(f.name || '').trim(), tagline: String(f.tagline || '').trim(), regNo: String(f.regNo || '').trim(), phones: String(f.phones || '').trim(), address: String(f.address || '').trim(),
+      upiId: String(f.upiId || '').trim(), upiName: String(f.upiName || '').trim(), gstin,
     });
-    toast('Business details saved');
+    toast('Business profile saved');
     navigation.goBack();
   };
+  return (
+    <Card style={{ gap: 14 }}>
+      <Field label="Business name" value={f.name} onChangeText={set('name')} />
+      <Field label="Tagline" value={f.tagline} onChangeText={set('tagline')} />
+      <Field label="Regd. No. (optional)" value={f.regNo} onChangeText={set('regNo')} placeholder="Registration number printed on the bill" />
+      <Field label="Mobile numbers" value={f.phones} onChangeText={set('phones')} />
+      <Field label="Address" value={f.address} onChangeText={set('address')} multiline />
+      <Field label="GSTIN (optional)" value={f.gstin} onChangeText={(v) => set('gstin')(v.toUpperCase())} placeholder="Printed on your DJ Khata credit receipts" autoCapitalize="characters" maxLength={15} />
+      <FSec>UPI payment (QR on the bill)</FSec>
+      <Field label="UPI ID" value={f.upiId} onChangeText={set('upiId')} placeholder="yourname@okaxis" autoCapitalize="none" />
+      <Field label="Name shown in the UPI app (optional)" value={f.upiName} onChangeText={set('upiName')} placeholder="Same as business name" />
+      <T muted size={12.5}>When set, every bill with a balance due shows a QR code. The customer scans it with any UPI app and the amount is filled in.</T>
+      <Btn title="Save business profile" onPress={onSave} />
+    </Card>
+  );
+}
+
+function CloudSection() {
+  const c = useTheme();
+  const store = useStore();
+  const s = store.settings;
+  const [busy, setBusy] = useState(false);
+  const pending = Object.keys((store.sync && store.sync.dirty) || {}).length;
+  const go = async () => {
+    setBusy(true);
+    try { await syncNow(store); toast('Synced'); } catch (e) { toast(e.message); }
+    setBusy(false);
+  };
+  return (
+    <Card style={{ gap: 12 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: s.cloudError ? c.warnBg : c.goodBg, borderRadius: 14, padding: 12 }}>
+        <Icon name={s.cloudError ? 'cloud-offline-outline' : 'cloud-done-outline'} size={22} color={s.cloudError ? c.warn : c.good} />
+        <T weight="700" style={{ flex: 1 }} color={s.cloudError ? c.warn : c.good}>
+          {s.cloudError ? s.cloudError : s.cloudLastAt ? 'Synced ' + ago(s.cloudLastAt) : 'Starting the first sync…'}
+        </T>
+      </View>
+      <T muted size={13}>Bookings, staff, payments, expenses, stock and these settings are saved to your DJ Khata account. Every phone logged in to this business sees the same data, and a new phone gets everything after logging in.</T>
+      {pending ? <T muted size={12.5}>{pending + ' change' + (pending === 1 ? '' : 's') + ' waiting to be sent.'}</T> : null}
+      <Btn title={busy ? 'Syncing…' : 'Sync now'} onPress={go} disabled={busy} />
+      <T muted size={12}>Photos (documents, bill photos, signature, logo) stay on the phone they were added on. Keep making backups too.</T>
+    </Card>
+  );
+}
+const ago = (t) => {
+  const m = Math.round((Date.now() - new Date(t).getTime()) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return m + ' min ago';
+  if (m < 1440) return Math.round(m / 60) + ' h ago';
+  return Math.round(m / 1440) + ' days ago';
+};
+
+function InviteSection() {
+  const c = useTheme();
+  const info = useAppInfo();
+  const [session, setSession] = useState(null);
+  React.useEffect(() => { readSession().then(setSession); }, []);
+  const n = info ? Number(info.referral_credits) || 0 : 0;
+  const code = (session && session.username) || '';
+  const msg = 'I use DJ Khata for bookings, bills, staff and stock of my DJ business. Install DJ Khata and use my referral code ' + code + ' when you sign up' + (n ? ' to get ' + n + ' extra free bookings' : '') + '.';
+  return (
+    <Card style={{ gap: 12 }}>
+      <T muted size={13}>{n ? 'When a business signs up with your code, it gets ' + n + ' extra free bookings, and you get ' + n + ' credits when it makes its first booking.' : 'Share DJ Khata with other DJ and sound businesses.'}</T>
+      <View style={{ alignItems: 'center', gap: 4, backgroundColor: c.heroBg, borderRadius: 16, padding: 16 }}>
+        <T muted size={12} weight="700">Your referral code</T>
+        <T size={26} weight="900" color={c.accent} selectable>{code || '—'}</T>
+      </View>
+      <Btn title="Share invite" onPress={() => Share.share({ message: msg }).catch(() => {})} disabled={!code} />
+    </Card>
+  );
+}
+
+const SECTIONS = {
+  profile: 'Business profile', effects: 'Effects & sound', look: 'Bill & receipt look', rules: 'Bill rules',
+  appearance: 'Appearance', reminders: 'Reminders', lock: 'App lock', backup: 'Backup & restore',
+  numbers: 'Booking numbers', lists: 'Lists for forms', aadhaar: 'Aadhaar on bills', cloud: 'Cloud sync', invite: 'Invite & earn',
+};
+
+// Log out, on one line. The first tap asks to tap again, so it can't happen by accident.
+function LogoutButton() {
+  const c = useTheme();
+  const [armed, setArmed] = useState(false);
+  const timer = React.useRef(null);
+  React.useEffect(() => () => clearTimeout(timer.current), []);
+  const press = async () => {
+    if (!armed) {
+      setArmed(true);
+      timer.current = setTimeout(() => setArmed(false), 3000);
+      return;
+    }
+    clearTimeout(timer.current);
+    await signOut();
+    toast('Logged out');
+  };
+  return (
+    <Pressable onPress={press} accessibilityRole="button" accessibilityLabel={armed ? 'Tap again to log out' : 'Log out'}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: armed ? c.bad : c.badBg, borderRadius: 12, paddingHorizontal: 14, height: 40, opacity: pressed ? 0.8 : 1 })}>
+      <Icon name="log-out-outline" size={17} color={armed ? '#ffffff' : c.bad} />
+      <T weight="800" size={13.5} color={armed ? '#ffffff' : c.bad} numberOfLines={1}>{armed ? 'Tap again' : 'Log out'}</T>
+    </Pressable>
+  );
+}
+
+// ---------- The menu ----------
+function MenuRow({ icon, tone, title, sub, onPress, first }) {
+  const c = useTheme();
+  const tones = { purple: [c.plumBg, c.plum], green: [c.goodBg, c.good], amber: [c.warnBg, c.warn], red: [c.badBg, c.bad], blue: [c.surface2, c.accent] };
+  const [bg, fg] = tones[tone] || tones.purple;
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={title}
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: first ? 0 : 1, borderTopColor: c.line, backgroundColor: pressed ? c.surface2 : c.surface })}>
+      <View style={{ width: 38, height: 38, borderRadius: 12, backgroundColor: bg, alignItems: 'center', justifyContent: 'center' }}>
+        <Icon name={icon} size={20} color={fg} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <T weight="700">{title}</T>
+        <T muted size={12.5} numberOfLines={1}>{sub}</T>
+      </View>
+      <Icon name="chevron-forward" size={18} color={c.muted} />
+    </Pressable>
+  );
+}
+
+function MenuGroup({ title, children }) {
+  const c = useTheme();
+  const rows = React.Children.toArray(children).filter(Boolean);
+  return (
+    <View style={{ gap: 6 }}>
+      <T muted size={12} weight="800" style={{ letterSpacing: 0.8, textTransform: 'uppercase', marginLeft: 4 }}>{title}</T>
+      <View style={{ borderWidth: 1, borderColor: c.line, borderRadius: 18, overflow: 'hidden', backgroundColor: c.surface }}>
+        {rows.map((r, i) => React.cloneElement(r, { first: i === 0 }))}
+      </View>
+    </View>
+  );
+}
+
+export default function SettingsScreen({ navigation, route }) {
+  const { settings, projects } = useStore();
+  const c = useTheme();
+  const section = route && route.params && route.params.section;
+  const credits = useCredits();
+  const info = useAppInfo();
+  const [session, setSession] = useState(null);
+  React.useEffect(() => { readSession().then(setSession); }, [credits && credits.credits]);
+  React.useLayoutEffect(() => { navigation.setOptions({ title: section ? SECTIONS[section] || 'Business details' : 'Business details' }); }, [navigation, section]);
+
+  // One section on its own screen
+  if (section) {
+    return (
+      <Screen>
+        {section === 'profile' ? <ProfileSection navigation={navigation} /> : null}
+        {section === 'effects' ? <EffectsCard /> : null}
+        {section === 'look' ? <BillLookCard /> : null}
+        {section === 'rules' ? <BillRulesCard /> : null}
+        {section === 'appearance' ? <AppearanceSection /> : null}
+        {section === 'reminders' ? <RemindersCard /> : null}
+        {section === 'lock' ? <PrivacyCard /> : null}
+        {section === 'backup' ? <BackupCard /> : null}
+        {section === 'numbers' ? <NumbersSection projects={projects} /> : null}
+        {section === 'lists' ? <ListsSection /> : null}
+        {section === 'aadhaar' ? <AadhaarSection /> : null}
+        {section === 'cloud' ? <CloudSection /> : null}
+        {section === 'invite' ? <InviteSection /> : null}
+      </Screen>
+    );
+  }
+
+  // Status lines under each row
+  const open = (s) => () => navigation.push('Settings', { section: s });
+  const s = settings;
+  const effects = (s.soundSetup || []).length + (s.services || []).length;
+  const colour = (BILL_COLORS.find((x) => x.key === (s.billColor || 'purple')) || { label: 'Own colour' }).label;
+  const ownLogo = s.logoMode !== 'app' && !!s.logo;
+  const backupDays = daysSince(s.lastBackupAt);
+  const theme = { light: 'Light', dark: 'Dark', system: 'Follows phone' }[s.theme || 'light'];
+  const lang = (LANGS.find((x) => x[0] === (s.lang || 'en')) || LANGS[0])[1];
+  const remindAt = (REMIND_TIMES.find((x) => x[0] === (s.remindAt || DEFAULT_REMIND_AT)) || [0, s.remindAt])[1];
+  const logo = billLogo(s);
+  const refN = info ? Number(info.referral_credits) || 0 : 0;
 
   return (
     <Screen>
-      <AccountCard />
+      {/* Your business */}
+      <Pressable onPress={open('profile')} accessibilityRole="button" accessibilityLabel="Edit business profile"
+        style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: c.heroBg, borderRadius: 20, padding: 16, opacity: pressed ? 0.85 : 1 })}>
+        <Image source={{ uri: logo }} style={{ width: 58, height: 58, borderRadius: 16, backgroundColor: '#ffffff' }} resizeMode="contain" accessibilityLabel="Business logo" />
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <T size={18} weight="900" numberOfLines={1}>{s.name || 'Your business'}</T>
+          <T muted size={12.5} weight="600" numberOfLines={1}>{[s.tagline, s.phones].filter(Boolean).join(' · ') || 'Add your name, phone numbers and address'}</T>
+        </View>
+        <View style={{ backgroundColor: c.surface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 }}>
+          <T weight="800" size={13} color={c.accent}>Edit</T>
+        </View>
+      </Pressable>
 
-      <Card style={{ gap: 10 }}>
-        <T weight="800" size={17}>Appearance</T>
-        <Chips
-          options={opts([['light', 'Light'], ['dark', 'Dark'], ['system', 'Follow phone']])}
-          value={settings.theme || 'light'}
-          onChange={(v) => saveSettings({ theme: v })}
-        />
-        <T muted size={12.5} weight="700">Language</T>
-        <Chips options={opts(LANGS)} value={settings.lang || 'en'} onChange={(v) => saveSettings({ lang: v })} />
-        <T muted size={12}>Screens, buttons and messages change language. Bills and receipts stay in English, with your own rules as written.</T>
-      </Card>
+      {/* Credits */}
+      {saasEnabled() && credits ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderColor: credits.credits <= 3 ? c.warn : c.line, backgroundColor: credits.credits <= 3 ? c.warnBg : c.surface, borderRadius: 18, padding: 14 }}>
+          <View style={{ flex: 1 }}>
+            <T muted size={12} weight="700">Booking credits left</T>
+            <T size={26} weight="900" color={credits.credits <= 0 ? c.bad : c.accent}>{Math.max(0, credits.credits)}</T>
+            {credits.pending ? <T muted size={12}>{credits.pending + ' saved offline, counted when online'}</T> : null}
+          </View>
+          <Pressable onPress={() => navigation.navigate('BuyCredits')} accessibilityRole="button"
+            style={({ pressed }) => ({ backgroundColor: c.accent, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 12, opacity: pressed ? 0.85 : 1 })}>
+            <T weight="800" color={c.accentInk}>Buy credits</T>
+          </Pressable>
+        </View>
+      ) : null}
 
-      {manager ? <TeamCard /> : null}
+      <MenuGroup title="Your business">
+        <MenuRow icon="storefront-outline" tone="purple" title="Business profile" sub={s.upiId ? 'Name, mobile, address · UPI ' + s.upiId : 'Name, mobile, address, UPI ID'} onPress={open('profile')} />
+        <MenuRow icon="musical-notes-outline" tone="blue" title="Effects & sound" sub={effects + ' item' + (effects === 1 ? '' : 's')} onPress={open('effects')} />
+        <MenuRow icon="color-palette-outline" tone="red" title="Bill & receipt look" sub={[ownLogo ? 'Own logo' : 'App logo', colour, s.signature ? 'Signature added' : 'No signature'].join(' · ')} onPress={open('look')} />
+        {saasEnabled() ? <MenuRow icon="gift-outline" tone="green" title="Invite & earn" sub={refN ? 'Get ' + refN + ' credits for each business you invite' : 'Share DJ Khata with other businesses'} onPress={open('invite')} /> : null}
+        <MenuRow icon="list-outline" tone="amber" title="Bill rules" sub={(s.rules || []).length ? (s.rules || []).length + ' rule' + ((s.rules || []).length === 1 ? '' : 's') + (s.rulesTitle ? ' · ' + s.rulesTitle : '') : 'No rules yet'} onPress={open('rules')} />
+      </MenuGroup>
 
-      {manager ? null : (
-      <Card style={{ gap: 14 }}>
-        <Field label="Business name" value={f.name} onChangeText={set('name')} />
-        <Field label="Tagline" value={f.tagline} onChangeText={set('tagline')} />
-        <Field label="Regd. No. (optional)" value={f.regNo} onChangeText={set('regNo')} placeholder="Registration number printed on the bill" />
-        <Field label="Mobile numbers" value={f.phones} onChangeText={set('phones')} />
-        <Field label="Address" value={f.address} onChangeText={set('address')} multiline />
-        <FSec>Booking numbers</FSec>
-        <Field
-          label="Prefix"
-          value={f.serialPrefix}
-          onChangeText={set('serialPrefix')}
-          placeholder={serialPrefix({ name: f.name })}
-          autoCapitalize="characters"
-        />
-        <T muted size={12.5}>
-          Next booking number: <T size={12.5} weight="800" color={c.accent}>{nextSerial(projects, { name: f.name, serialPrefix: f.serialPrefix })}</T>. Leave empty to use your business initials with DJ. Numbers count up from 1 for each prefix.
-        </T>
-        <FSec>UPI payment (QR on the bill)</FSec>
-        <Field label="UPI ID" value={f.upiId} onChangeText={set('upiId')} placeholder="yourname@okaxis" autoCapitalize="none" />
-        <Field label="Name shown in the UPI app (optional)" value={f.upiName} onChangeText={set('upiName')} placeholder="Same as business name" />
-        <T muted size={12.5}>When set, every bill with a balance due shows a QR code. The customer scans it with any UPI app and the amount is filled in.</T>
-        <FSec>Lists (one per line)</FSec>
-        <Field label="Business segments" value={f.segments} onChangeText={set('segments')} multiline />
-        <Field label="Staff roles" value={f.roles} onChangeText={set('roles')} multiline />
-        <Field label="Stock categories" value={f.invCategories} onChangeText={set('invCategories')} multiline />
-        <Field label="Expense types" value={f.expenseCategories} onChangeText={set('expenseCategories')} multiline />
-        <FSec>Bill rules</FSec>
-        <Field label="Rules heading" value={f.rulesTitle} onChangeText={set('rulesTitle')} />
-        <Field label="Rules printed on the bill (one per line)" value={f.rules} onChangeText={set('rules')} multiline />
-        <Btn title="Save business details" onPress={onSave} />
-      </Card>
-      )}
+      <MenuGroup title="App">
+        <MenuRow icon="contrast-outline" tone="purple" title="Appearance" sub={theme + ' · ' + lang} onPress={open('appearance')} />
+        <MenuRow icon="notifications-outline" tone="green" title="Reminders" sub={s.remindersOn ? 'On · evening before at ' + remindAt : 'Off'} onPress={open('reminders')} />
+        <MenuRow icon="lock-closed-outline" tone="blue" title="App lock" sub={s.lockPin ? 'PIN on' + (s.lockBio ? ' · fingerprint allowed' : '') : 'No PIN set'} onPress={open('lock')} />
+        {saasEnabled() ? <MenuRow icon={s.cloudError ? 'cloud-offline-outline' : 'cloud-done-outline'} tone={s.cloudError ? 'amber' : 'green'} title="Cloud sync" sub={s.cloudError ? 'Not synced · ' + s.cloudError : s.cloudLastAt ? 'On · synced ' + ago(s.cloudLastAt) : 'Starting…'} onPress={open('cloud')} /> : null}
+        <MenuRow icon="cloud-download-outline" tone="amber" title="Backup & restore" sub={backupDays == null ? 'No backup yet' : backupDays === 0 ? 'Last backup today' : 'Last backup ' + backupDays + ' day' + (backupDays === 1 ? '' : 's') + ' ago'} onPress={open('backup')} />
+      </MenuGroup>
 
-      {manager ? null : <EffectsCard />}
+      <MenuGroup title="More">
+        <MenuRow icon="pricetag-outline" tone="purple" title="Booking numbers" sub={'Next ' + nextSerial(projects, s)} onPress={open('numbers')} />
+        <MenuRow icon="albums-outline" tone="blue" title="Lists for forms" sub="Segments, staff roles, stock, expenses" onPress={open('lists')} />
+        <MenuRow icon="card-outline" tone="red" title="Aadhaar on bills" sub={s.maskAadhaar ? 'Last 4 digits only' : 'Full number'} onPress={open('aadhaar')} />
+      </MenuGroup>
 
-      <RemindersCard />
-
-      <PrivacyCard />
-
-      {/* Owner-only: receipt design, signature, backup/restore and the Google Sheet set-up. */}
-      {manager ? null : (
-        <>
-          <LogoCard />
-          <ReceiptColorCard />
-          <SignatureCard />
-          <BackupCard />
-          <SheetCard />
-          <TeamCard />
-        </>
-      )}
+      {saasEnabled() && session ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', borderWidth: 1, borderColor: c.line, borderRadius: 18, paddingHorizontal: 16, paddingVertical: 10 }}>
+          <T muted size={13} style={{ flex: 1 }} numberOfLines={1}>Logged in as <T size={13} weight="800">{session.username}</T></T>
+          <LogoutButton />
+        </View>
+      ) : null}
 
       {/* App version, so it is easy to tell which build is installed. */}
       <View style={{ alignItems: 'center', paddingVertical: 10, gap: 2 }}>

@@ -6,6 +6,7 @@ Everything the server needs is in this folder. The app and the admin panel only 
 |---|---|---|
 | `schema.sql` | All tables, row security rules and database functions (sign-up, login check, booking credits, admin figures). | Supabase → SQL Editor → New query → paste the whole file → Run. Safe to run again after changes. |
 | `functions/admin/index.js` | The `admin` Edge Function used by the admin panel (create businesses, add credits, block, reset passwords, price and payment settings). | Supabase → Edge Functions → `admin` → paste the whole file into `index.ts` → Deploy, with **Verify JWT** off. |
+| `functions/account/index.js` | The `account` Edge Function: Forgot password with a one-time SMS code (MSG91). | The same way, named `account`, **Verify JWT** off. SMS needs the secrets `MSG91_AUTHKEY` and `MSG91_TEMPLATE_ID`; without them it tells the app to offer WhatsApp. |
 | `functions/payments/index.js` | The `payments` Edge Function: creates Razorpay payment links for the app, checks them, and receives Razorpay's webhook. Adds credits automatically when a payment succeeds. | The same way, named `payments`, **Verify JWT** off. Needs the secrets `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET`. |
 
 ## Database at a glance
@@ -18,6 +19,8 @@ Everything the server needs is in this folder. The app and the admin panel only 
 | `credit_log` | Every credit change: free, top-up, booking, refund, correction. |
 | `booking_credits` | Which booking used a credit (so it is charged once and refunded once). |
 | `app_settings` | Your price per credit, packs, UPI ID, WhatsApp, free credits for new sign-ups, and whether online payment is on. |
+| `cloud_records` | Cloud sync: one row per booking, staff member, payment, expense, stock item and stock move, plus the business settings. |
+| `password_resets` | One-time codes for Forgot password (hashed, 10 minutes). |
 | `payments` | Each online payment: business, credits, amount, Razorpay link and payment id, status (created, paid, expired…). |
 | `admins` | Who can use the admin panel. |
 
@@ -32,6 +35,10 @@ Everything the server needs is in this folder. The app and the admin panel only 
 | `admin_add_credits(...)` | Admin function only | Adds or corrects credits. |
 | `admin_business_stats()` | Admin function only | Bookings made, credits bought, last active and phones per business. |
 | `credit_payment(...)` | Payments function only | Marks an online payment paid and adds its credits, exactly once. |
+| `cloud_sync(...)` | App, in the background | Sends this phone's changes and returns the other phones' changes (newest wins). |
+| `app_payments()` | App, Buy credits | The business's paid online purchases, for receipts. |
+| `reward_referrer(...)` | app_use_credit only | Gives the inviting business its referral credits on the invited business's first booking. |
+| `admin_revenue()` | Admin function only | Online payments and credits sold per day (30 days) and per month (12 months). |
 
 ## Auth settings (Supabase → Authentication)
 - **Allow new users to sign up: on**, so businesses can sign up in the app.

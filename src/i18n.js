@@ -1,4 +1,6 @@
-// App language. English text in the screens is looked up here when Odia is chosen
+import { HI } from './i18n-hi';
+
+// App language. English text in the screens is looked up here when Odia or Hindi is chosen
 // (Settings → Appearance → Language). Text that is not in the list stays in English.
 // Bills, receipts and the PDF stay in English, except the Odia rules you write yourself.
 
@@ -155,26 +157,28 @@ const OR = {
 };
 
 let current = 'en';
-export const setLang = (l) => { current = l === 'or' ? 'or' : 'en'; };
+export const setLang = (l) => { current = l === 'or' || l === 'hi' ? l : 'en'; };
+const DICTS = { or: OR, hi: HI };
 export const getLang = () => current;
 
 // Translate one piece of text. Keeps a trailing " *" (required) and " (D.M.YYYY)" hint.
 export function tr(s, lang = current) {
-  if (lang !== 'or' || typeof s !== 'string' || !s.trim()) return s;
+  const D = DICTS[lang];
+  if (!D || typeof s !== 'string' || !s.trim()) return s;
   const lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0];
   const core = s.trim();
-  if (OR[core]) return lead + OR[core] + trail;
+  if (D[core]) return lead + D[core] + trail;
   const m = core.match(/^(.*?)( \(D\.M\.YYYY\))?( \*)?$/);
-  if (m && (m[2] || m[3]) && OR[m[1]]) return lead + OR[m[1]] + (m[2] || '') + (m[3] || '') + trail;
+  if (m && (m[2] || m[3]) && D[m[1]]) return lead + D[m[1]] + (m[2] || '') + (m[3] || '') + trail;
   return s;
 }
 
 // Translate React children: strings (and arrays of strings) only; anything else passes through.
 export function trChildren(children, lang = current) {
-  if (lang !== 'or') return children;
+  if (!DICTS[lang]) return children;
   if (typeof children === 'string') return tr(children, lang);
   if (Array.isArray(children)) return children.map((c) => (typeof c === 'string' ? tr(c, lang) : c));
   return children;
 }
 
-export const LANGS = [['en', 'English'], ['or', 'ଓଡ଼ିଆ']];
+export const LANGS = [['en', 'English'], ['hi', 'हिन्दी'], ['or', 'ଓଡ଼ିଆ']];

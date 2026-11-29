@@ -90,10 +90,12 @@ export async function handle(req, env, fetchFn = fetch) {
       const settings = await rest('app_settings?id=eq.1&select=*');
       const rz = env.rzp || {};
       const razorpay = { keys: !!(rz.id && rz.secret), mode: rz.id ? (String(rz.id).startsWith('rzp_live_') ? 'live' : 'test') : null, webhook: !!rz.webhook };
-      return reply(200, { businesses: rows, stats: stats || [], settings: (settings && settings[0]) || {}, razorpay });
+      const revenue = await rest('rpc/admin_revenue', { method: 'POST', body: {} });
+      return reply(200, { businesses: rows, stats: stats || [], settings: (settings && settings[0]) || {}, razorpay, revenue });
     }
 
     if (a === 'save_settings') {
+      const current = ((await rest('app_settings?id=eq.1&select=*')) || [])[0] || {};
       const patch = { updated_at: new Date().toISOString() };
       if ('free_credits' in body) { const v = Number(body.free_credits); if (!Number.isInteger(v) || v < 0 || v > 1000) throw new Problem(400, 'Free credits must be a whole number from 0 to 1000.'); patch.free_credits = v; }
       if ('price_per_credit' in body) { const v = Number(body.price_per_credit); if (!(v >= 0) || v > 100000) throw new Problem(400, 'Enter the price for 1 credit in rupees.'); patch.price_per_credit = Math.round(v * 100) / 100; }
@@ -111,6 +113,21 @@ export async function handle(req, env, fetchFn = fetch) {
         if (body.online_payments && !(rz.id && rz.secret)) throw new Problem(400, 'Add the Razorpay keys as Edge Function secrets first (RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET).');
         patch.online_payments = !!body.online_payments;
       }
+      const int = (k, lo, hi, msg) => { if (k in body) { const v = Number(body[k]); if (!Number.isInteger(v) || v < lo || v > hi) throw new Problem(400, msg); patch[k] = v; } };
+      int('referral_credits', 0, 1000, 'Referral credits must be a whole number from 0 to 1000.');
+      int('min_version_code', 0, 100000, 'Version numbers must be whole numbers.');
+      int('latest_version_code', 0, 100000, 'Version numbers must be whole numbers.');
+      if ('update_url' in body) { const v = clean(body.update_url, 300); if (v && !/^https:\/\//.test(v)) throw new Problem(400, 'The update link must start with https://'); patch.update_url = v; }
+      if ('update_note' in body) patch.update_note = clean(body.update_note, 300);
+      if ('announcement' in body) {
+        const v = clean(body.announcement, 500);
+        if (v !== (current.announcement || null)) { patch.announcement = v; patch.announcement_id = (Number(current.announcement_id) || 0) + 1; }
+      }
+      for (const k of ['terms_url', 'privacy_url']) if (k in body) { const v = clean(body[k], 300); if (v && !/^https:\/\//.test(v)) throw new Problem(400, 'Links must start with https://'); patch[k] = v; }
+      if ('seller_name' in body) patch.seller_name = clean(body.seller_name, 120);
+      if ('seller_address' in body) patch.seller_address = clean(body.seller_address, 300);
+      if ('seller_gstin' in body) { const v = clean(body.seller_gstin, 15); if (v && !/^[0-9]{2}[A-Z0-9]{13}$/.test(v.toUpperCase())) throw new Problem(400, 'A GSTIN has 15 letters and numbers, like 21ABCDE1234F1Z5.'); patch.seller_gstin = v ? v.toUpperCase() : null; }
+      if ('gst_percent' in body) { const v = Number(body.gst_percent); if (!(v >= 0 && v <= 28)) throw new Problem(400, 'GST must be between 0 and 28 percent.'); patch.gst_percent = v; }
       await rest('app_settings?id=eq.1', { method: 'PATCH', body: patch });
       return reply(200, { ok: true });
     }

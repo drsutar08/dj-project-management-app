@@ -10,6 +10,7 @@ import { ProjRow } from '../components/rows';
 import { useStore, useSorted } from '../store';
 import { useTheme, shadow } from '../theme';
 import { useCredits } from '../saas';
+import Notices from '../components/Notices';
 import { MON, daysInMonth, dmy, empMoney, initials, inr, isLow, isReadyToBill, n, periodPL, projMoney, qtyTxt, signed, today } from '../utils';
 
 // White card with an illustration on the left and a round arrow button on the right.
@@ -128,7 +129,7 @@ export default function HomeScreen({ navigation }) {
           title="Set up your business"
           sub="Add your name, phone numbers, address and bill rules"
           note="Takes about 2 minutes"
-          onPress={() => navigation.navigate('Settings')}
+          onPress={() => navigation.navigate('Settings', { section: 'profile' })}
         />
       ) : null}
 
@@ -153,6 +154,8 @@ export default function HomeScreen({ navigation }) {
           </Pressable>
         </View>
       ) : null}
+
+      <Notices />
 
       {credits && credits.credits <= 3 ? (
         <Pressable onPress={() => navigation.navigate('BuyCredits')} accessibilityRole="button" style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: credits.credits <= 0 ? c.badBg : c.warnBg, borderRadius: 18, padding: 14, opacity: pressed ? 0.8 : 1 })}>

@@ -11,6 +11,11 @@
       "distribution": "internal",
       "credentialsSource": "local"
     },
-    "production": {}
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "credentialsSource": "local"
+    }
   }
 }
