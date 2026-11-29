@@ -1,7 +1,8 @@
 import React, { useLayoutEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
-import { Screen, Card, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, QtyRow, Icon, LinkBtn, RemoveBtn } from '../components/ui';
-import { toast } from '../components/ui';
+import { Screen, Card, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, QtyRow, Icon, LinkBtn, RemoveBtn, toast } from '../components/ui';
+import { Pressable } from 'react-native';
+import { UNIT_CHOICES, addItemChange } from '../effects';
 import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
 import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, withUnit } from '../utils';
@@ -22,7 +23,8 @@ function freeShift(projects, date, exceptId, current) {
 export default function BookingFormScreen({ navigation, route }) {
   const c = useTheme();
   const role = useRole();
-  const { projects, settings, saveProject, deleteProject, ledger } = useStore();
+  const { projects, settings, saveProject, deleteProject, ledger, saveSettings } = useStore();
+  const [newItem, setNewItem] = useState({ list: '', name: '', unit: '' });
   const customers = customersOf(projects, ledger);
   const existing = route.params?.id ? projects.find((p) => p.id === route.params.id) : null;
   const newSerial = nextSerial(projects, settings); // like RM-DJ-1
@@ -76,6 +78,34 @@ export default function BookingFormScreen({ navigation, route }) {
 
   const { sound, fx } = setupLines(p, settings);
   const day = dayName(p.bookingDate);
+  // "+ Add another effect": adds it to the Settings list and sets 1 on this booking.
+  const addNew = () => {
+    const r = addItemChange(settings, newItem.list, newItem.name, newItem.unit);
+    if (!r) return toast('Type a name first.');
+    const nm = r.exists || r.name;
+    if (r.change) saveSettings(r.change);
+    setQty(nm)(Math.max(1, Number(p.qty[nm]) || 0));
+    setNewItem({ list: '', name: '', unit: '' });
+    toast(r.exists ? nm + ' is already in the list. Set to 1.' : 'Added ' + nm);
+  };
+  const addBox = (list, word) =>
+    newItem.list === list ? (
+      <View style={{ gap: 8, paddingTop: 8, borderTopWidth: 1, borderTopColor: c.line, marginTop: 4 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+          <Field label={'New ' + word} value={newItem.name} onChangeText={(v) => setNewItem((s) => ({ ...s, name: v }))} placeholder={list === 'services' ? 'e.g. Bubble machine' : 'e.g. Line array'} autoCapitalize="words" />
+          <Pressable onPress={addNew} accessibilityRole="button" accessibilityLabel={'Add ' + word}
+            style={({ pressed }) => ({ width: 50, height: 48, borderRadius: 14, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}>
+            <Icon name="checkmark" size={24} color={c.accentInk} />
+          </Pressable>
+        </View>
+        <Chips scroll options={opts(UNIT_CHOICES)} value={newItem.unit} onChange={(v) => setNewItem((s) => ({ ...s, unit: v }))} />
+        <LinkBtn onPress={() => setNewItem({ list: '', name: '', unit: '' })}>Cancel</LinkBtn>
+      </View>
+    ) : (
+      <View style={{ paddingTop: 6 }}>
+        <LinkBtn onPress={() => setNewItem({ list, name: '', unit: '' })}>{'+ Add another ' + word}</LinkBtn>
+      </View>
+    );
 
   const onSave = () => {
     if (!p.customerName.trim()) return Alert.alert('Customer name needed', 'Enter the customer’s name.');
@@ -195,14 +225,14 @@ export default function BookingFormScreen({ navigation, route }) {
 
       <FSec>Sound setup</FSec>
       <Card style={{ paddingVertical: 8 }}>
-        {sound.length ? sound.map((l) => <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />) : (
-          <T muted size={13}>Add sound items like Sound Bass and Sound Top in Settings.</T>
-        )}
+        {sound.map((l) => <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />)}
+        {addBox('soundSetup', 'sound item')}
       </Card>
 
       <FSec>Effects</FSec>
       <Card style={{ paddingVertical: 8 }}>
         {fx.map((l) => <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />)}
+        {addBox('services', 'effect')}
       </Card>
       <T muted size={12.5} style={{ marginTop: -8 }}>Set how many of each go to the programme. 0 means not included. Both lists print on the bill.</T>
 

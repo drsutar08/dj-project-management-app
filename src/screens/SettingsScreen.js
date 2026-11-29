@@ -6,13 +6,14 @@ import { Screen, Card, Field, FSec, Btn, BtnRow, ConfirmBtn, T, Icon, Chips, opt
 import { useStore } from '../store';
 import { useTheme } from '../theme';
 import { nextSerial, serialPrefix, textToUnits, unitsToText } from '../utils';
-import { BILL_COLORS, billPalette, isHexColor, normHex } from '../bill';
+import { BILL_COLORS, billLogo, billPalette, isHexColor, normHex } from '../bill';
 import { bioAvailable, hashPin, PIN_LENGTH } from '../lock';
 import { isUpiId } from '../upi';
 import { LANGS } from '../i18n';
 import BackupCard from '../components/BackupCard';
 import SheetCard from '../components/SheetCard';
 import TeamCard from '../components/TeamCard';
+import EffectsCard from '../components/EffectsCard';
 import { askPermission, DEFAULT_REMIND_AT, notificationsSupported } from '../reminders';
 
 const REMIND_TIMES = [['17:00', '5 PM'], ['18:00', '6 PM'], ['19:00', '7 PM'], ['20:00', '8 PM'], ['21:00', '9 PM']];
@@ -132,6 +133,62 @@ const lines = (s) => String(s || '').split('\n').map((x) => x.trim()).filter(Boo
 // Signatures are stored inside the app data (and backups) as an image data URL, so keep them small.
 const MAX_SIGNATURE_CHARS = 600000; // about 450 KB of image
 const SIGNATURE_WIDTH = 900; // pixels: sharp on print, small to store
+
+// Logo printed next to the business name on bills and receipts: none, the app logo, or the user's own.
+const LOGO_WIDTH = 400; // pixels: sharp on the bill, small to store
+function LogoCard() {
+  const c = useTheme();
+  const { settings, saveSettings } = useStore();
+  const [busy, setBusy] = useState(false);
+  const mode = settings.logoMode || 'none';
+  const D = billPalette(settings);
+  const logo = billLogo(settings);
+
+  const upload = async () => {
+    setBusy(true);
+    try {
+      const res = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsEditing: true, aspect: [1, 1], quality: 1 });
+      if (res.canceled || !res.assets || !res.assets[0]) return;
+      const a = res.assets[0];
+      const resize = a.width && a.width > LOGO_WIDTH ? [{ resize: { width: LOGO_WIDTH } }] : [];
+      // PNG keeps a transparent background, so the logo sits cleanly on the white tile.
+      const out = await manipulateAsync(a.uri, resize, { format: SaveFormat.PNG, base64: true });
+      const uri = out.base64 ? 'data:image/png;base64,' + out.base64 : out.uri;
+      if (!String(uri).startsWith('data:image/')) return toast('That file could not be read as a picture. Try a PNG or JPG.');
+      if (uri.length > MAX_SIGNATURE_CHARS) return toast('That logo is too large. Crop it closer, or use a smaller picture.');
+      saveSettings({ logo: uri, logoMode: 'custom' });
+      toast('Logo saved. It shows on every bill and receipt.');
+    } catch (e) {
+      toast('Couldn’t read that picture. Try another one, PNG or JPG.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card style={{ gap: 12 }}>
+      <T weight="800" size={17}>Logo on the bill</T>
+      <T muted size={13}>Shows next to your business name on every bill, payment receipt and PDF.</T>
+      <Chips
+        options={opts([['none', 'No logo'], ['app', 'App logo'], ['custom', 'My own logo']])}
+        value={mode}
+        onChange={(v) => { if (v === 'custom' && !settings.logo) return upload(); saveSettings({ logoMode: v }); }}
+      />
+      {/* Preview of the bill header */}
+      <View style={{ backgroundColor: D.deep, borderRadius: 16, padding: 14, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+        {logo ? <Image source={{ uri: logo }} style={{ width: 52, height: 52, borderRadius: 12, backgroundColor: '#ffffff', padding: 4 }} resizeMode="contain" accessibilityLabel="Logo preview" /> : null}
+        <T color="#ffffff" weight="900" size={18} numberOfLines={1} style={{ flex: 1 }}>{settings.name || 'Your business'}</T>
+      </View>
+      {mode === 'custom' ? (
+        <BtnRow>
+          <Btn variant="secondary" title={busy ? 'Opening photos…' : settings.logo ? 'Change logo' : 'Upload logo'} onPress={upload} disabled={busy} />
+          {settings.logo ? <ConfirmBtn title="Remove" confirmTitle="Tap again to remove" onConfirm={() => { saveSettings({ logo: '', logoMode: 'none' }); toast('Logo removed'); }} /> : null}
+        </BtnRow>
+      ) : null}
+      {mode === 'custom' ? <T muted size={12.5}>A square logo with a plain or transparent background looks best. It is resized for you.</T> : null}
+    </Card>
+  );
+}
 
 // Pick the colour of the receipt / bill (header band, titles, balance bar). Applies straight away.
 function ReceiptColorCard() {
@@ -289,9 +346,6 @@ export default function SettingsScreen({ navigation }) {
   const manager = settings.role === 'manager';
   const [f, setF] = useState({
     ...settings,
-    services: settings.services.join('\n'),
-    soundSetup: (settings.soundSetup || []).join('\n'),
-    itemUnits: unitsToText(settings.itemUnits),
     segments: settings.segments.join('\n'),
     roles: settings.roles.join('\n'),
     invCategories: (settings.invCategories || []).join('\n'),
@@ -306,9 +360,7 @@ export default function SettingsScreen({ navigation }) {
       serialPrefix: String(f.serialPrefix || '').trim().toUpperCase(),
       name: f.name.trim(), tagline: f.tagline.trim(), regNo: String(f.regNo || '').trim(), phones: f.phones.trim(), address: f.address.trim(),
       upiId: String(f.upiId || '').trim(), upiName: String(f.upiName || '').trim(),
-      soundSetup: lines(f.soundSetup),
-      itemUnits: textToUnits(f.itemUnits),
-      services: lines(f.services), segments: lines(f.segments), roles: lines(f.roles), invCategories: lines(f.invCategories), expenseCategories: lines(f.expenseCategories),
+      segments: lines(f.segments), roles: lines(f.roles), invCategories: lines(f.invCategories), expenseCategories: lines(f.expenseCategories),
       rulesTitle: f.rulesTitle.trim(), rules: lines(f.rules),
     });
     toast('Business details saved');
@@ -354,9 +406,6 @@ export default function SettingsScreen({ navigation }) {
         <Field label="Name shown in the UPI app (optional)" value={f.upiName} onChangeText={set('upiName')} placeholder="Same as business name" />
         <T muted size={12.5}>When set, every bill with a balance due shows a QR code. The customer scans it with any UPI app and the amount is filled in.</T>
         <FSec>Lists (one per line)</FSec>
-        <Field label="Sound setup items" value={f.soundSetup} onChangeText={set('soundSetup')} multiline />
-        <Field label="Effects on the bill" value={f.services} onChangeText={set('services')} multiline />
-        <Field label="Units (one per line, like Paper Spray = Kg)" value={f.itemUnits} onChangeText={set('itemUnits')} multiline placeholder={'Paper Spray = Kg\nCO₂ = Cylinder'} />
         <Field label="Business segments" value={f.segments} onChangeText={set('segments')} multiline />
         <Field label="Staff roles" value={f.roles} onChangeText={set('roles')} multiline />
         <Field label="Stock categories" value={f.invCategories} onChangeText={set('invCategories')} multiline />
@@ -368,6 +417,8 @@ export default function SettingsScreen({ navigation }) {
       </Card>
       )}
 
+      {manager ? null : <EffectsCard />}
+
       <RemindersCard />
 
       <PrivacyCard />
@@ -375,6 +426,7 @@ export default function SettingsScreen({ navigation }) {
       {/* Owner-only: receipt design, signature, backup/restore and the Google Sheet set-up. */}
       {manager ? null : (
         <>
+          <LogoCard />
           <ReceiptColorCard />
           <SignatureCard />
           <BackupCard />

@@ -39,6 +39,10 @@ import CustomerScreen from './src/screens/CustomerScreen';
 import PaymentReceiptScreen from './src/screens/PaymentReceiptScreen';
 
 const Stack = createNativeStackNavigator();
+
+// Forms open as a pop-up sheet on iPhone. On Android a pop-up sheet's header is drawn under the
+// status bar (edge-to-edge), so there they open as a normal screen that slides up from the bottom.
+const FORM = Platform.OS === 'ios' ? { presentation: 'modal' } : { animation: 'slide_from_bottom' };
 const Tab = createBottomTabNavigator();
 
 // Ionicons names; the open tab shows the filled icon, the others the "-outline" version.
@@ -139,10 +143,10 @@ function Root() {
       <Stack.Navigator screenOptions={header}>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />
         <Stack.Screen name="Booking" component={BookingDetailScreen} />
-        <Stack.Screen name="BookingForm" component={BookingFormScreen} options={{ presentation: 'modal', title: 'Booking' }} />
+        <Stack.Screen name="BookingForm" component={BookingFormScreen} options={{ ...FORM, title: 'Booking' }} />
         <Stack.Screen name="StaffMember" component={StaffDetailScreen} options={{ title: 'Staff' }} />
-        <Stack.Screen name="StaffForm" component={StaffFormScreen} options={{ presentation: 'modal', title: 'Staff' }} />
-        <Stack.Screen name="LedgerForm" component={LedgerFormScreen} options={{ presentation: 'modal', title: 'Payment' }} />
+        <Stack.Screen name="StaffForm" component={StaffFormScreen} options={{ ...FORM, title: 'Staff' }} />
+        <Stack.Screen name="LedgerForm" component={LedgerFormScreen} options={{ ...FORM, title: 'Payment' }} />
         <Stack.Screen name="Bill" component={BillScreen} />
         <Stack.Screen name="Stock" component={InventoryScreen} />
         <Stack.Screen name="Calendar" component={CalendarScreen} />
@@ -151,9 +155,9 @@ function Root() {
         <Stack.Screen name="Customer" component={CustomerScreen} options={{ title: 'Customer' }} />
         <Stack.Screen name="PaymentReceipt" component={PaymentReceiptScreen} options={{ title: 'Payment receipt' }} />
         <Stack.Screen name="Reports" component={ReportsScreen} options={{ title: 'Profit & loss' }} />
-        <Stack.Screen name="ExpenseForm" component={ExpenseFormScreen} options={{ presentation: 'modal', title: 'Expense' }} />
+        <Stack.Screen name="ExpenseForm" component={ExpenseFormScreen} options={{ ...FORM, title: 'Expense' }} />
         <Stack.Screen name="Item" component={ItemDetailScreen} options={{ title: 'Stock item' }} />
-        <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ presentation: 'modal', title: 'Stock item' }} />
+        <Stack.Screen name="ItemForm" component={ItemFormScreen} options={{ ...FORM, title: 'Stock item' }} />
         <Stack.Screen name="Settings" component={SettingsScreen} options={{ title: 'Business details' }} />
       </Stack.Navigator>
       <ToastHost />

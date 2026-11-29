@@ -5,7 +5,7 @@ import QrCode from '../components/QrCode';
 import { printHtml, sharePdf, shareText } from '../share';
 import { showUpi, upiLink } from '../upi';
 import { useStore } from '../store';
-import { billHTML, billText, billPalette, DOC } from '../bill';
+import { billHTML, billLogo, billText, billPalette, DOC } from '../bill';
 import { aadhaarForBill, allMobiles, dayName, dmy, inr, n, projMoney, qtyLabel, setupLines, withUnit } from '../utils';
 
 // The receipt is a paper document: it keeps the same white look in light and dark mode,
@@ -50,6 +50,7 @@ function BillPreview({ p, settings, ledger, onAddUpi }) {
       <View style={[s.band, { backgroundColor: D.deep }]}>
         <View style={[s.bandCircle, { backgroundColor: D.accent }]} />
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
+          {billLogo(settings) ? <Image source={{ uri: billLogo(settings) }} style={s.logo} resizeMode="contain" accessibilityLabel="Business logo" /> : null}
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={s.brand}>{settings.name || 'Your business'}</Text>
             {settings.tagline ? <Text style={s.tagline}>{settings.tagline}</Text> : null}
@@ -225,6 +226,7 @@ const s = StyleSheet.create({
   bill: { backgroundColor: DOC.paper, borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: DOC.line, shadowColor: '#2a1d7a', shadowOpacity: 0.1, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3 },
   band: { backgroundColor: DOC.accentDeep, padding: 18, gap: 4, overflow: 'hidden' },
   bandCircle: { position: 'absolute', width: 180, height: 180, borderRadius: 90, right: -60, top: -80, backgroundColor: DOC.accent, opacity: 0.55 },
+  logo: { width: 56, height: 56, borderRadius: 12, backgroundColor: '#ffffff', padding: 4 },
   brand: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: -0.3 },
   tagline: { color: 'rgba(255,255,255,0.75)', fontSize: 12, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 1 },
   docType: { color: DOC.accentDeep, backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, overflow: 'hidden' },

@@ -142,6 +142,12 @@ const OR = {
   'Stop sharing': 'ସେୟାର୍ ବନ୍ଦ କରନ୍ତୁ', 'Add the manager’s phone': 'ମ୍ୟାନେଜରଙ୍କ ଫୋନ୍ ଯୋଡନ୍ତୁ', 'Leave and clear this phone': 'ଛାଡି ଏହି ଫୋନ୍ ଖାଲି କରନ୍ତୁ',
   'Owner only': 'କେବଳ ମାଲିକ', 'On other phone': 'ଅନ୍ୟ ଫୋନ୍‌ରେ', 'Free and booked dates': 'ଖାଲି ଓ ବୁକ୍ ତାରିଖ', 'Phones in step': 'ଫୋନ୍ ମେଳ ଖାଉଛି', 'Already up to date': 'ପୂର୍ବରୁ ଅପଡେଟ୍ ଅଛି',
 
+  'Logo on the bill': 'ବିଲ୍‌ରେ ଲୋଗୋ', 'No logo': 'ଲୋଗୋ ନାହିଁ', 'App logo': 'ଆପ୍ ଲୋଗୋ', 'My own logo': 'ମୋ ନିଜ ଲୋଗୋ', 'Upload logo': 'ଲୋଗୋ ଅପଲୋଡ୍ କରନ୍ତୁ', 'Change logo': 'ଲୋଗୋ ବଦଳାନ୍ତୁ',
+
+  'Effects & sound setup': 'ଇଫେକ୍ଟ ଓ ସାଉଣ୍ଡ ସେଟଅପ୍', 'Tap to add': 'ଯୋଡିବାକୁ ଟ୍ୟାପ୍ କରନ୍ତୁ', 'Counted in': 'ଗଣନା', Count: 'ସଂଖ୍ୟା',
+  '+ Add another effect': '+ ଆଉ ଏକ ଇଫେକ୍ଟ ଯୋଡନ୍ତୁ', '+ Add another sound item': '+ ଆଉ ଏକ ସାଉଣ୍ଡ ସାମଗ୍ରୀ ଯୋଡନ୍ତୁ', 'New effect': 'ନୂଆ ଇଫେକ୍ଟ', 'New sound item': 'ନୂଆ ସାଉଣ୍ଡ ସାମଗ୍ରୀ',
+  'No items yet. Add one below.': 'ଏପର୍ଯ୍ୟନ୍ତ କିଛି ନାହିଁ। ତଳେ ଯୋଡନ୍ତୁ।',
+
   // Common messages
   'Booking saved': 'ବୁକିଂ ସେଭ୍ ହେଲା', 'Booking updated': 'ବୁକିଂ ଅପଡେଟ୍ ହେଲା', 'Payment recorded': 'ପେମେଣ୍ଟ ଲେଖାଗଲା', 'Expense added': 'ଖର୍ଚ୍ଚ ଯୋଡାଗଲା',
   'Expense removed': 'ଖର୍ଚ୍ଚ ହଟାଗଲା', 'Staff assigned': 'କର୍ମଚାରୀ ଦିଆଗଲା', 'Checklist saved': 'ଚେକ୍‌ଲିଷ୍ଟ ସେଭ୍ ହେଲା', 'Business details saved': 'ବ୍ୟବସାୟ ବିବରଣୀ ସେଭ୍ ହେଲା',

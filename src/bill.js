@@ -1,5 +1,15 @@
 import { aadhaarForBill, allMobiles, dayName, dmy, inr, n, projMoney, qtyLabel, setupLines, withUnit } from './utils';
 import { qrSvg, showUpi, upiLink } from './upi';
+import { APP_LOGO } from './appLogo';
+
+const IMG_DATA = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
+// The logo printed on bills: none (default), the app logo, or the user's own picture.
+export function billLogo(settings) {
+  const mode = (settings && settings.logoMode) || 'none';
+  if (mode === 'app') return APP_LOGO;
+  if (mode === 'custom' && IMG_DATA.test(String(settings.logo || ''))) return settings.logo;
+  return '';
+}
 
 const esc = (v) =>
   String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -79,6 +89,8 @@ body{background:#fff;font-family:"Noto Sans","Noto Sans Oriya","Helvetica",sans-
 .band{position:relative;overflow:hidden;background:${DOC.accentDeep};color:#fff;padding:20px 22px}
 .band:after{content:"";position:absolute;width:220px;height:220px;border-radius:50%;right:-70px;top:-100px;background:${DOC.accent};opacity:.55}
 .band .top{position:relative;z-index:1;display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.logo{flex:none;width:64px;height:64px;border-radius:14px;background:#fff;padding:5px;object-fit:contain;box-sizing:border-box}
+.head{display:flex;align-items:center;gap:14px;min-width:0}
 .brand{font-size:28px;font-weight:900;letter-spacing:-.01em;line-height:1.1}
 .tagline{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.75;margin-top:2px}
 .doc{background:#fff;color:${DOC.accentDeep};border-radius:8px;padding:4px 9px;font-size:10.5px;font-weight:900;letter-spacing:.08em;white-space:nowrap}
@@ -185,7 +197,7 @@ export function billHTML(p, settings, ledger) {
 <div class="bill">
 <div class="band">
   <div class="top">
-    <div><div class="brand">${esc(s.name || 'Your business')}</div>${s.tagline ? `<div class="tagline">${esc(s.tagline)}</div>` : ''}${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div>
+    <div class="head">${billLogo(s) ? `<img class="logo" src="${esc(billLogo(s))}" alt="">` : ''}<div><div class="brand">${esc(s.name || 'Your business')}</div>${s.tagline ? `<div class="tagline">${esc(s.tagline)}</div>` : ''}${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div></div>
     <span class="doc">${fin ? 'FINAL BILL' : 'ORDER RECEIPT'}</span>
   </div>
   ${s.phones ? `<div class="contact">${ICON.phone}<span>${esc(s.phones)}</span></div>` : ''}
@@ -278,7 +290,7 @@ export function paymentHTML(p, settings, ledger, pay) {
 <div class="bill pr">
 <div class="band">
   <div class="top">
-    <div><div class="brand">${esc(s.name || 'Your business')}</div>${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div>
+    <div class="head">${billLogo(s) ? `<img class="logo" src="${esc(billLogo(s))}" alt="">` : ''}<div><div class="brand">${esc(s.name || 'Your business')}</div>${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div></div>
     <span class="doc">PAYMENT RECEIPT</span>
   </div>
   ${s.phones ? `<div class="contact">${ICON.phone}<span>${esc(s.phones)}</span></div>` : ''}

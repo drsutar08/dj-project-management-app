@@ -9,7 +9,7 @@ export const DEFAULT_SETTINGS = {
   soundSetup: ['Sound Bass', 'Sound Top', 'HF', 'Unit'],
   // Unit for an item's count on bookings and bills. Items not listed are counted in pieces.
   itemUnits: { 'Paper Spray': 'Kg' },
-  services: ['Sharpy', 'CO₂', 'Paper Spray', 'S. Show', 'Cold Fire', 'Smoke', 'LED Par', 'Water', 'Laser'],
+  services: ['Sharpy', 'CO₂', 'Paper Spray', 'S. Show', 'Cold Fire', 'Smoke', 'LED Par', 'Water', 'Laser', 'Fog', 'Bubble machine', 'Confetti cannon', 'Cold spark', 'Moving head', 'Beam light', 'Strobe'],
   segments: ['DJ', 'Sound System', 'Lighting', 'Band', 'Tent & Decor'],
   roles: ['DJ Operator', 'Light Operator', 'Sound Engineer', 'Helper', 'Driver', 'Manager'],
   invCategories: [

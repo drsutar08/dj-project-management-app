@@ -1,0 +1,35 @@
+// Effects and sound setup lists: suggestions, and adding / removing items with an optional unit.
+export const EFFECT_SUGGESTIONS = [
+  'Sharpy', 'CO₂', 'Paper Spray', 'S. Show', 'Cold Fire', 'Smoke', 'LED Par', 'Water', 'Laser',
+  'Fog', 'Bubble machine', 'Confetti cannon', 'Cold spark', 'Moving head', 'Beam light', 'Strobe',
+  'Mirror ball', 'LED wall', 'Pixel bar', 'Hazer', 'Dry ice / low fog', 'Snow machine', 'Flame machine',
+];
+export const SOUND_SUGGESTIONS = ['Sound Bass', 'Sound Top', 'HF', 'Unit', 'Line array', 'Monitor', 'Mixer', 'Wireless mic', 'Amplifier', 'Generator'];
+export const UNIT_CHOICES = [['', 'Count'], ['Kg', 'Kg'], ['Litre', 'Litre'], ['Bottle', 'Bottle'], ['Cylinder', 'Cylinder'], ['Box', 'Box'], ['Hour', 'Hour']];
+
+const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+const same = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();
+
+// Returns the settings change that adds an item (or null if the name is empty / already there).
+export function addItemChange(settings, list, name, unit) {
+  const nm = clean(name);
+  if (!nm) return null;
+  const cur = settings[list] || [];
+  const other = settings[list === 'services' ? 'soundSetup' : 'services'] || [];
+  if (cur.some((x) => same(x, nm)) || other.some((x) => same(x, nm))) return { exists: cur.find((x) => same(x, nm)) || other.find((x) => same(x, nm)) };
+  const change = { [list]: [...cur, nm] };
+  if (clean(unit)) change.itemUnits = { ...(settings.itemUnits || {}), [nm]: clean(unit) };
+  return { change, name: nm };
+}
+
+export function removeItemChange(settings, list, name) {
+  const units = { ...(settings.itemUnits || {}) };
+  delete units[name];
+  return { [list]: (settings[list] || []).filter((x) => x !== name), itemUnits: units };
+}
+
+export function setUnitChange(settings, name, unit) {
+  const units = { ...(settings.itemUnits || {}) };
+  if (clean(unit)) units[name] = clean(unit); else delete units[name];
+  return { itemUnits: units };
+}

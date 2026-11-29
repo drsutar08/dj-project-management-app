@@ -155,7 +155,7 @@ export const KINDS = ['projects', 'employees', 'ledger', 'expenses', 'items', 'm
 // Settings that belong to this phone only and are never shared.
 export const LOCAL_SETTINGS = ['lockPin', 'lockBio', 'theme', 'lang', 'remindersOn', 'remindAt', 'remindBalance', 'lastBackupAt',
   'sheetUrl', 'sheetSecret', 'sheetOn', 'sheetLastAt', 'sheetError', 'teamOn', 'teamCursor', 'teamLastAt', 'teamError', 'role', 'deviceId',
-  'signature', 'settingsU'];
+  'signature', 'logo', 'settingsU'];
 export const sharedSettings = (st) => {
   const out = {};
   Object.keys(st || {}).forEach((k) => { if (!LOCAL_SETTINGS.includes(k)) out[k] = st[k]; });

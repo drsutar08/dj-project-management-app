@@ -1,8 +1,8 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { View, Text } from 'react-native';
+import { View, Text, Image } from 'react-native';
 import { Screen, Btn, BtnRow, Empty, T, WhatsAppBtn } from '../components/ui';
 import { useStore } from '../store';
-import { billPalette, DOC, paymentHTML, paymentList, paymentText } from '../bill';
+import { billLogo, billPalette, DOC, paymentHTML, paymentList, paymentText } from '../bill';
 import { printHtml, sharePdf, shareText, openWhatsApp } from '../share';
 import { dmy, inr, n, projMoney } from '../utils';
 
@@ -33,6 +33,7 @@ export default function PaymentReceiptScreen({ navigation, route }) {
     <Screen>
       <View style={{ backgroundColor: '#fff', borderRadius: 22, overflow: 'hidden', borderWidth: 1, borderColor: D.line }}>
         <View style={{ backgroundColor: D.deep, padding: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+          {billLogo(settings) ? <Image source={{ uri: billLogo(settings) }} style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: '#fff', padding: 3 }} resizeMode="contain" accessibilityLabel="Business logo" /> : null}
           <Text style={{ color: '#fff', fontSize: 20, fontWeight: '900', flex: 1 }} numberOfLines={1}>{settings.name || 'Your business'}</Text>
           <Text style={{ color: D.deep, backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, fontSize: 10, fontWeight: '900', overflow: 'hidden' }}>PAYMENT RECEIPT</Text>
         </View>

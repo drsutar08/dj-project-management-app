@@ -229,12 +229,14 @@ export function MoneyRow({ label, value, color, total, onRemove }) {
   );
 }
 
-export function RemoveBtn({ onPress }) {
+export function RemoveBtn({ onPress, label }) {
   const c = useTheme();
   const [armed, setArmed] = useState(false);
   return (
     <Pressable
       hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={armed ? 'Tap again to delete' : label || 'Remove'}
       onPress={() => {
         if (armed) onPress();
         else {
