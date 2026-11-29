@@ -5,10 +5,10 @@ import { APP_LOGO } from './appLogo';
 const IMG_DATA = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
 // The logo printed on bills: none (default), the app logo, or the user's own picture.
 export function billLogo(settings) {
-  const mode = (settings && settings.logoMode) || 'none';
-  if (mode === 'app') return APP_LOGO;
-  if (mode === 'custom' && IMG_DATA.test(String(settings.logo || ''))) return settings.logo;
-  return '';
+  // Every bill and receipt carries a logo: your own one if uploaded (and chosen), otherwise the app logo.
+  const own = settings && IMG_DATA.test(String(settings.logo || '')) ? settings.logo : '';
+  const mode = (settings && settings.logoMode) || (own ? 'custom' : 'app');
+  return mode === 'custom' && own ? own : APP_LOGO;
 }
 
 const esc = (v) =>
@@ -290,10 +290,11 @@ export function paymentHTML(p, settings, ledger, pay) {
 <div class="bill pr">
 <div class="band">
   <div class="top">
-    <div class="head">${billLogo(s) ? `<img class="logo" src="${esc(billLogo(s))}" alt="">` : ''}<div><div class="brand">${esc(s.name || 'Your business')}</div>${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div></div>
+    <div class="head">${billLogo(s) ? `<img class="logo" src="${esc(billLogo(s))}" alt="">` : ''}<div><div class="brand">${esc(s.name || 'Your business')}</div>${s.tagline ? `<div class="tagline">${esc(s.tagline)}</div>` : ''}${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div></div>
     <span class="doc">PAYMENT RECEIPT</span>
   </div>
   ${s.phones ? `<div class="contact">${ICON.phone}<span>${esc(s.phones)}</span></div>` : ''}
+  ${s.address ? `<div class="contact">${ICON.pin}<span>${esc(s.address)}</span></div>` : ''}
 </div>
 <div class="meta">
   <div><small>Receipt No.</small><b>${esc(pay.no)}</b></div>
@@ -314,7 +315,7 @@ export function paymentHTML(p, settings, ledger, pay) {
     <div class="minus"><span>Paid till this receipt</span><b>${inr(upto)}</b></div>
     <div class="strong"><span>Balance after this payment</span><b>${inr(Math.max(0, m.net - upto))}</b></div>
   </div>
-  <div class="sig"><div><div class="top"><i></i></div><span>Customer signature</span></div><div><div class="top">${sigImg ? `<img src="${esc(sigImg)}" alt="Authorised signature">` : ''}</div><span>${esc(s.signTitle || 'Authorised signature')}</span>${s.signName ? `<em>${esc(s.signName)}</em>` : ''}</div></div>
+  <div class="sig"><div><div class="top"><i>${esc(p.customerName || '')}</i></div><span>Customer signature</span></div><div><div class="top">${sigImg ? `<img src="${esc(sigImg)}" alt="Authorised signature">` : ''}</div><span>${esc(s.signTitle || 'Authorised signature')}</span>${s.signName ? `<em>${esc(s.signName)}</em>` : ''}</div></div>
 </div>
 </div>
 </body></html>`;

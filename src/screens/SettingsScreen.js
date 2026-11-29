@@ -140,7 +140,7 @@ function LogoCard() {
   const c = useTheme();
   const { settings, saveSettings } = useStore();
   const [busy, setBusy] = useState(false);
-  const mode = settings.logoMode || 'none';
+  const mode = settings.logoMode === 'custom' && settings.logo ? 'custom' : settings.logoMode === 'app' || !settings.logo ? 'app' : 'custom';
   const D = billPalette(settings);
   const logo = billLogo(settings);
 
@@ -170,7 +170,7 @@ function LogoCard() {
       <T weight="800" size={17}>Logo on the bill</T>
       <T muted size={13}>Shows next to your business name on every bill, payment receipt and PDF.</T>
       <Chips
-        options={opts([['none', 'No logo'], ['app', 'App logo'], ['custom', 'My own logo']])}
+        options={opts([['app', 'App logo'], ['custom', 'My own logo']])}
         value={mode}
         onChange={(v) => { if (v === 'custom' && !settings.logo) return upload(); saveSettings({ logoMode: v }); }}
       />
@@ -182,7 +182,7 @@ function LogoCard() {
       {mode === 'custom' ? (
         <BtnRow>
           <Btn variant="secondary" title={busy ? 'Opening photos…' : settings.logo ? 'Change logo' : 'Upload logo'} onPress={upload} disabled={busy} />
-          {settings.logo ? <ConfirmBtn title="Remove" confirmTitle="Tap again to remove" onConfirm={() => { saveSettings({ logo: '', logoMode: 'none' }); toast('Logo removed'); }} /> : null}
+          {settings.logo ? <ConfirmBtn title="Remove" confirmTitle="Tap again to remove" onConfirm={() => { saveSettings({ logo: '', logoMode: 'app' }); toast('Logo removed. The app logo is used instead.'); }} /> : null}
         </BtnRow>
       ) : null}
       {mode === 'custom' ? <T muted size={12.5}>A square logo with a plain or transparent background looks best. It is resized for you.</T> : null}
