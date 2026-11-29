@@ -1,14 +1,14 @@
 import React, { useLayoutEffect, useState } from 'react';
-import { View, Text, Image, StyleSheet } from 'react-native';
+import { View, Text, StyleSheet } from 'react-native';
 import { Screen, Btn, BtnRow, Empty, Icon, T, WhatsAppBtn } from '../components/ui';
+import { MetaRow, Paper, ReceiptHead, SectionTitle, Signatures } from '../components/ReceiptParts';
 import { useStore } from '../store';
-import { billLogo, billPalette, DOC, paymentHTML, paymentList, paymentText } from '../bill';
+import { billPalette, DOC, paymentHTML, paymentList, paymentText } from '../bill';
 import { printHtml, sharePdf, shareText, openWhatsApp } from '../share';
 import { dmy, inr, n, projMoney } from '../utils';
 
-const sigLine = { alignSelf: 'stretch', textAlign: 'center', borderTopWidth: 1, borderTopColor: DOC.ink, paddingTop: 4, color: DOC.muted, fontSize: 11, fontWeight: '700' };
-
 // A small receipt for one payment (the advance, or any later payment).
+// Same look as the order receipt (see src/components/ReceiptParts.js) and the PDF from paymentHTML().
 export default function PaymentReceiptScreen({ navigation, route }) {
   const { projects, settings, ledger } = useStore();
   const p = projects.find((x) => x.id === route.params.id);
@@ -22,78 +22,58 @@ export default function PaymentReceiptScreen({ navigation, route }) {
   const m = projMoney(p, ledger);
   const all = paymentList(p);
   const upto = all.slice(0, all.findIndex((x) => x.no === pay.no) + 1).reduce((a, x) => a + n(x.amount), 0);
+  const left = Math.max(0, m.net - upto);
+  const pct = m.net > 0 ? Math.min(100, Math.round((upto / m.net) * 100)) : 100;
   const html = () => paymentHTML(p, settings, ledger, pay);
   const text = () => paymentText(p, settings, ledger, pay);
-  const line = (l, v) => (v ? (
-    <View key={l} style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingVertical: 6 }}>
-      <Text style={{ color: DOC.muted, fontWeight: '600' }}>{l}</Text>
-      <Text style={{ color: DOC.ink, fontWeight: '700', flexShrink: 1, textAlign: 'right' }}>{v}</Text>
+  const line = (l, v, color, strong) => (v ? (
+    <View key={l} style={[s.kv, strong && { borderTopWidth: 1, borderTopColor: D.accentSoft, marginTop: 2, paddingTop: 8 }]}>
+      <Text style={[s.kvL, strong && { color: DOC.ink, fontWeight: '800' }]}>{l}</Text>
+      <Text style={[s.kvV, color && { color }, strong && { fontWeight: '900', fontSize: 15 }]}>{v}</Text>
     </View>
   ) : null);
 
   return (
     <Screen>
-      <View style={[h.bill, { borderColor: D.line }]}>
-        {/* Business band: same as the order receipt */}
-        <View style={[h.band, { backgroundColor: D.deep }]}>
-          <View style={[h.bandCircle, { backgroundColor: D.accent }]} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-            <Image source={{ uri: billLogo(settings) }} style={h.logo} resizeMode="contain" accessibilityLabel="Business logo" />
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={h.brand}>{settings.name || 'Your business'}</Text>
-              {settings.tagline ? <Text style={h.tagline}>{settings.tagline}</Text> : null}
-              {settings.regNo ? <Text style={h.regNo}>Regd. No. {settings.regNo}</Text> : null}
-            </View>
-            <Text style={[h.docType, { color: D.deep }]}>PAYMENT RECEIPT</Text>
-          </View>
-          {settings.phones ? (
-            <View style={h.contactRow}><Icon name="call" size={13} color="rgba(255,255,255,0.88)" /><Text style={h.contact}>{settings.phones}</Text></View>
-          ) : null}
-          {settings.address ? (
-            <View style={h.contactRow}><Icon name="location" size={13} color="rgba(255,255,255,0.88)" /><Text style={h.contact}>{settings.address}</Text></View>
-          ) : null}
+      <Paper D={D}>
+        <ReceiptHead settings={settings} D={D} doc="PAYMENT RECEIPT" />
+        <MetaRow D={D} items={[['Receipt No.', pay.no], ['Date', dmy(pay.date)], ['Paid by', pay.mode || 'Cash']]} />
+
+        {/* Green tick and the amount */}
+        <View style={s.ok}>
+          <View style={s.tick}><Icon name="checkmark" size={26} color={DOC.good} /></View>
+          <Text style={s.okL}>PAYMENT RECEIVED</Text>
+          <Text style={s.amount}>{inr(pay.amount)}</Text>
         </View>
-        <View style={[h.metaRow, { backgroundColor: D.tint, borderBottomColor: D.line }]}>
-          <View>
-            <Text style={h.metaL}>Receipt No.</Text>
-            <Text style={h.metaV}>{pay.no}</Text>
-          </View>
-          <View style={{ alignItems: 'flex-end' }}>
-            <Text style={h.metaL}>Date</Text>
-            <Text style={h.metaV}>{dmy(pay.date) || '—'}</Text>
+
+        {/* How much of the bill is paid */}
+        <View style={s.bar}>
+          <View style={[s.track, { backgroundColor: D.line }]}><View style={[s.fill, { width: pct + '%' }]} /></View>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+            <Text style={s.barT}>{inr(upto)} paid of {inr(m.net)}</Text>
+            <Text style={s.barT}>{left > 0 ? inr(left) + ' left' : 'Fully paid'}</Text>
           </View>
         </View>
-        <View style={{ padding: 16, gap: 6 }}>
-          <View style={{ backgroundColor: D.tint, borderRadius: 14, padding: 14, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-            <Text style={{ color: DOC.muted, fontWeight: '800', fontSize: 12, letterSpacing: 0.8 }}>AMOUNT RECEIVED</Text>
-            <Text style={{ color: D.deep, fontWeight: '900', fontSize: 26 }}>{inr(pay.amount)}</Text>
-          </View>
+
+        <View style={{ paddingHorizontal: 18, paddingTop: 10 }}>
           {line('Received from', p.customerName)}
+          {line('Mobile', p.mobile)}
           {line('Paid by', pay.mode || 'Cash')}
           {line('Note', pay.note)}
           {line('For booking', 'Sl. No. ' + p.serial + ' · ' + dmy(p.bookingDate))}
-          {line('Bill total', inr(m.net))}
-          {line('Paid till this receipt', inr(upto))}
-          {line('Balance after this payment', inr(Math.max(0, m.net - upto)))}
-
-          {/* Signatures: both lines level, like the bill */}
-          <View style={{ flexDirection: 'row', gap: 20, marginTop: 18 }}>
-            <View style={{ flex: 1, alignItems: 'center' }}>
-              <View style={{ height: 58, width: '100%', alignItems: 'center', justifyContent: 'flex-end' }}>
-                <Text style={{ color: D.deep, fontSize: 13, fontWeight: '700', fontStyle: 'italic', marginBottom: 4 }} numberOfLines={1}>{p.customerName || ' '}</Text>
-              </View>
-              <Text style={sigLine}>Customer signature</Text>
-            </View>
-            <View style={{ flex: 1, alignItems: 'center' }}>
-              <View style={{ height: 58, width: '100%', alignItems: 'center', justifyContent: 'flex-end' }}>
-                {settings.signature ? <Image source={{ uri: settings.signature }} style={{ width: '100%', height: 54, marginBottom: 2 }} resizeMode="contain" accessibilityLabel="Authorised signature" /> : null}
-              </View>
-              <Text style={sigLine}>{settings.signTitle || 'Authorised signature'}</Text>
-              {settings.signName ? <Text style={{ color: DOC.ink, fontSize: 11.5, fontWeight: '700', marginTop: 2 }}>{settings.signName}</Text> : null}
-            </View>
-          </View>
         </View>
-      </View>
+
+        <View style={[s.tot, { backgroundColor: D.tint }]}>
+          <SectionTitle D={D}>ACCOUNT</SectionTitle>
+          {line('Bill total', inr(m.net))}
+          {line('Paid till this receipt', inr(upto), DOC.good)}
+          {line('Balance after this payment', inr(left), left > 0 ? D.deep : DOC.good, true)}
+        </View>
+
+        <View style={{ paddingHorizontal: 18, paddingBottom: 16 }}>
+          <Signatures settings={settings} customerName={p.customerName} D={D} />
+        </View>
+      </Paper>
       <Btn title={busy ? 'Making PDF…' : 'Share receipt as PDF'} disabled={busy} onPress={async () => { setBusy(true); await sharePdf(html(), 'Share receipt'); setBusy(false); }} />
       {p.mobile ? <WhatsAppBtn title={'Send to ' + (p.customerName || 'customer')} onPress={() => openWhatsApp(p.mobile, text())} /> : null}
       <BtnRow>
@@ -105,19 +85,17 @@ export default function PaymentReceiptScreen({ navigation, route }) {
   );
 }
 
-// Header styles: the same as the order receipt (BillScreen), so both look alike.
-const h = StyleSheet.create({
-  bill: { backgroundColor: '#fff', borderRadius: 22, overflow: 'hidden', borderWidth: 1, shadowColor: '#2a1d7a', shadowOpacity: 0.1, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 3 },
-  band: { padding: 18, gap: 4, overflow: 'hidden' },
-  bandCircle: { position: 'absolute', width: 180, height: 180, borderRadius: 90, right: -60, top: -80, opacity: 0.55 },
-  logo: { width: 56, height: 56, borderRadius: 12, backgroundColor: '#ffffff', padding: 4 },
-  brand: { color: '#fff', fontSize: 24, fontWeight: '900', letterSpacing: -0.3 },
-  tagline: { color: 'rgba(255,255,255,0.75)', fontSize: 12, fontWeight: '700', letterSpacing: 1.2, textTransform: 'uppercase', marginTop: 1 },
-  regNo: { color: 'rgba(255,255,255,0.75)', fontSize: 11.5, fontWeight: '700', marginTop: 3 },
-  docType: { backgroundColor: '#fff', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 4, fontSize: 10, fontWeight: '900', letterSpacing: 0.8, overflow: 'hidden' },
-  contactRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 4 },
-  contact: { flex: 1, color: 'rgba(255,255,255,0.88)', fontSize: 12, fontWeight: '600' },
-  metaRow: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 18, paddingVertical: 10, borderBottomWidth: 1 },
-  metaL: { color: DOC.muted, fontSize: 10.5, fontWeight: '700', letterSpacing: 0.6, textTransform: 'uppercase' },
-  metaV: { color: DOC.ink, fontSize: 16, fontWeight: '800', marginTop: 1 },
+const s = StyleSheet.create({
+  ok: { alignItems: 'center', gap: 4, paddingTop: 18, paddingHorizontal: 18 },
+  tick: { width: 48, height: 48, borderRadius: 24, backgroundColor: DOC.goodBg, alignItems: 'center', justifyContent: 'center', marginBottom: 2 },
+  okL: { color: DOC.muted, fontSize: 10.5, fontWeight: '800', letterSpacing: 1 },
+  amount: { color: DOC.ink, fontSize: 34, fontWeight: '900', fontVariant: ['tabular-nums'] },
+  bar: { paddingHorizontal: 18, paddingTop: 12, gap: 6 },
+  track: { height: 9, borderRadius: 99, overflow: 'hidden' },
+  fill: { height: '100%', borderRadius: 99, backgroundColor: DOC.good },
+  barT: { color: DOC.muted, fontSize: 11.5, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  kv: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingVertical: 6 },
+  kvL: { color: DOC.muted, fontWeight: '600', fontSize: 13.5 },
+  kvV: { color: DOC.ink, fontWeight: '700', fontSize: 13.5, flexShrink: 1, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  tot: { borderRadius: 16, marginHorizontal: 18, marginTop: 10, paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 },
 });

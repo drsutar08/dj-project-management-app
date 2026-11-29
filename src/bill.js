@@ -3,7 +3,7 @@ import { qrSvg, showUpi, upiLink } from './upi';
 import { APP_LOGO } from './appLogo';
 
 const IMG_DATA = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/;
-// The logo printed on bills: none (default), the app logo, or the user's own picture.
+// The logo printed on bills: the user's own picture, or the app logo.
 export function billLogo(settings) {
   // Every bill and receipt carries a logo: your own one if uploaded (and chosen), otherwise the app logo.
   const own = settings && IMG_DATA.test(String(settings.logo || '')) ? settings.logo : '';
@@ -155,14 +155,47 @@ h3{margin:12px 0 6px}
 .bal{padding:10px 16px;margin-top:8px}
 .sig i{display:block;width:100%;color:${DOC.accentDeep};font-weight:700;margin-bottom:4px;min-height:18px}
 .sig span{display:block;border-top:1px solid ${DOC.ink};padding-top:4px;color:${DOC.muted};font-size:11px;font-weight:700}
+/* Design "B: Clean card": white paper, the receipt colour as a thin top edge, colour only on titles and totals. */
+.bill{border-top:5px solid ${DOC.accent}}
+.band{background:#fff;color:${DOC.ink};padding:16px 20px 12px}
+.band:after{display:none}
+.brand{color:${DOC.deep};font-size:26px}
+.tagline,.reg{color:${DOC.muted};opacity:1}
+.logo{background:${DOC.tint}}
+.doc{background:#fff;color:${DOC.deep};border:1.5px solid ${DOC.deep};padding:3px 8px}
+.contact{color:${DOC.muted};opacity:1;margin-top:4px}
+.contacts{margin-top:8px}
+.meta{display:grid;grid-template-columns:1fr 1fr 1fr;background:#fff;border-top:1px solid ${DOC.line};padding:0}
+.meta>div{padding:8px 20px}
+.meta>div+div{border-left:1px solid ${DOC.line};padding-left:14px}
+.meta b{font-size:15px}
+.grid small{font-size:10.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.desc{border:0;border-radius:0;padding:0}
+.desc .g{grid-template-columns:1fr 1fr;gap:0 24px;margin-bottom:8px}
+.desc .c{padding:5px 0;border-bottom:1px solid ${DOC.line};font-weight:600}
+.desc .c .ic{color:${DOC.good}}
+.desc .c b{color:${DOC.deep};font-weight:800}
+.desc .c.off span{color:#b9b6cc}
+.tot{background:${DOC.tint};border-radius:16px;padding:10px 16px 8px;margin-top:12px}
+.tot h3{margin:0 0 4px}
+.tot .amts{border:0;padding:0;border-radius:0}
+.tot .amts .strong{border-top-color:${DOC.accentSoft}}
+.bal{background:transparent;color:${DOC.ink};border-top:1px dashed ${DOC.accentSoft};border-radius:0;margin-top:4px;padding:8px 0 2px}
+.bal span{opacity:1}
+.bal b{color:${DOC.deep};font-size:22px}
+.bal.paid{background:transparent;color:${DOC.good}}
+.bal.paid b{color:${DOC.good}}
+.upi{background:#fff}
 `;
+
+const contactsHTML = (s) => (s.phones || s.address ? `<div class="contacts">${s.phones ? `<div class="contact">${ICON.phone}<span>${esc(s.phones)}</span></div>` : ''}${s.address ? `<div class="contact">${ICON.pin}<span>${esc(s.address)}</span></div>` : ''}</div>` : '');
 
 // Sound setup and effects with how many of each, in a 3-column grid.
 function descHTML(p, s) {
   const { sound, fx } = setupLines(p, s);
   const soundOn = sound.filter((l) => l.qty);
   if (!soundOn.length && !fx.length) return '';
-  const cell = ({ name, qty, unit }) => `<div class="c${qty ? '' : ' off'}">${qty ? ICON.checkCircle : ICON.crossCircle}<span>${esc(withUnit(name, unit))}</span><b>${qty ? esc(qtyLabel(qty)) : '—'}</b></div>`;
+  const cell = ({ name, qty, unit }) => `<div class="c${qty ? '' : ' off'}">${qty ? ICON.check : ICON.cross}<span>${esc(withUnit(name, unit))}</span><b>${qty ? esc(qtyLabel(qty)) : '—'}</b></div>`;
   const group = (title, list) => (list.length ? `<h5>${title}</h5><div class="g">${list.map(cell).join('')}</div>` : '');
   return `<h3>DESCRIPTION</h3><div class="desc">${group('Sound setup', soundOn)}${group('Effects', fx)}</div>`;
 }
@@ -200,12 +233,12 @@ export function billHTML(p, settings, ledger) {
     <div class="head">${billLogo(s) ? `<img class="logo" src="${esc(billLogo(s))}" alt="">` : ''}<div><div class="brand">${esc(s.name || 'Your business')}</div>${s.tagline ? `<div class="tagline">${esc(s.tagline)}</div>` : ''}${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div></div>
     <span class="doc">${fin ? 'FINAL BILL' : 'ORDER RECEIPT'}</span>
   </div>
-  ${s.phones ? `<div class="contact">${ICON.phone}<span>${esc(s.phones)}</span></div>` : ''}
-  ${s.address ? `<div class="contact">${ICON.pin}<span>${esc(s.address)}</span></div>` : ''}
+  ${contactsHTML(s)}
 </div>
 <div class="meta">
   <div><small>${fin ? 'Bill No.' : 'Sl. No.'}</small><b>${esc(fin ? p.billNo || p.serial : p.serial)}</b></div>
-  <div class="r"><small>Date</small><b>${esc(dmy(fin ? p.billDate : p.receiptDate) || '—')}</b></div>
+  <div><small>Date</small><b>${esc(dmy(fin ? p.billDate : p.receiptDate) || '—')}</b></div>
+  <div><small>Programme</small><b>${esc(dmy(p.bookingDate) || '—')}</b></div>
 </div>
 <div class="body">
   <h3>BOOKING DETAILS</h3>
@@ -218,7 +251,8 @@ export function billHTML(p, settings, ledger) {
     ${field('From → To', [p.from, p.to].filter(Boolean).join(' → '), true)}
     ${field('Aadhaar No.', aadhaarForBill(p.aadhaar, s))}${field('PAN', p.pan)}
   </div>
-  <h3>PAYMENT</h3>
+  ${descHTML(p, s)}
+  <div class="tot"><h3>PAYMENT</h3>
   <div class="amts">
     ${row('Package amount', m.total)}
     ${(p.extras || []).map((x) => row(x.label, x.amount)).join('')}
@@ -227,9 +261,8 @@ export function billHTML(p, settings, ledger) {
     ${row('Advance', p.advance, 'minus')}
     ${received > 0 ? row('Received', received, 'minus') : ''}
   </div>
-  <div class="bal${paid ? ' paid' : ''}"><span>${paid ? 'PAID IN FULL' : 'BALANCE DUE'}</span><b>${inr(Math.max(0, m.balance))}</b></div>
+  <div class="bal${paid ? ' paid' : ''}"><span>${paid ? 'PAID IN FULL' : 'BALANCE DUE'}</span><b>${inr(Math.max(0, m.balance))}</b></div></div>
   ${showUpi(s, m.balance) ? `<div class="upi">${qrSvg(upiLink(s, m.balance, 'Sl ' + p.serial + ' ' + (p.customerName || '')), 112)}<div><h4>Scan to pay ${inr(m.balance)}</h4><p>Any UPI app: GPay, PhonePe, Paytm, BHIM</p><b>${esc(s.upiId)}</b>${s.upiName ? `<p>${esc(s.upiName)}</p>` : ''}</div></div>` : ''}
-  ${descHTML(p, s)}
   ${s.rulesTitle || (s.rules || []).length ? `<div class="rules">${s.rulesTitle ? `<h4>${esc(s.rulesTitle)}</h4>` : ''}<ol>${(s.rules || []).map((r) => `<li>${esc(r)}</li>`).join('')}</ol></div>` : ''}
   <div class="sig"><div><div class="top"><i>${esc(p.customerName || '')}</i></div><span>Customer signature</span></div><div><div class="top">${sigImg ? `<img src="${esc(sigImg)}" alt="Authorised signature">` : ''}</div><span>${esc(s.signTitle || 'Authorised signature')}</span>${s.signName ? `<em>${esc(s.signName)}</em>` : ''}</div></div>
 </div>
@@ -282,10 +315,17 @@ export function paymentHTML(p, settings, ledger, pay) {
   const sigImg = /^data:image\/(png|jpe?g|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(String(s.signature || '')) ? s.signature : '';
   const row = (l, v) => (v ? `<div><span>${esc(l)}</span><b>${esc(v)}</b></div>` : '');
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${css(D)}
-.pr{max-width:520px;margin:0 auto}
-.big{margin:14px 0 6px;border-radius:14px;background:${D.tint};border:1px solid ${D.line};padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
-.big span{color:${D.muted};font-weight:800;font-size:12px;letter-spacing:.08em}
-.big b{color:${D.deep};font-size:28px;font-weight:900}
+.pr{max-width:560px;margin:0 auto}
+.ok{text-align:center;padding:6px 0 2px}
+.ok i{display:inline-flex;width:46px;height:46px;border-radius:50%;background:${D.goodBg};color:${D.good};align-items:center;justify-content:center}
+.ok i svg{width:24px;height:24px}
+.ok small{display:block;margin-top:6px;color:${D.muted};font-size:10.5px;font-weight:800;letter-spacing:.1em}
+.ok b{display:block;font-size:34px;font-weight:900;font-variant-numeric:tabular-nums;color:${D.ink}}
+.bar{margin:10px 0 8px}
+.bar .t{height:9px;border-radius:99px;background:${D.line};overflow:hidden}
+.bar .t i{display:block;height:100%;border-radius:99px;background:${D.good}}
+.bar .l{display:flex;justify-content:space-between;margin-top:5px;color:${D.muted};font-size:11.5px;font-weight:700}
+.pr .amts{border:0;padding:0}
 </style></head><body>
 <div class="bill pr">
 <div class="band">
@@ -293,15 +333,16 @@ export function paymentHTML(p, settings, ledger, pay) {
     <div class="head">${billLogo(s) ? `<img class="logo" src="${esc(billLogo(s))}" alt="">` : ''}<div><div class="brand">${esc(s.name || 'Your business')}</div>${s.tagline ? `<div class="tagline">${esc(s.tagline)}</div>` : ''}${s.regNo ? `<div class="reg">Regd. No. ${esc(s.regNo)}</div>` : ''}</div></div>
     <span class="doc">PAYMENT RECEIPT</span>
   </div>
-  ${s.phones ? `<div class="contact">${ICON.phone}<span>${esc(s.phones)}</span></div>` : ''}
-  ${s.address ? `<div class="contact">${ICON.pin}<span>${esc(s.address)}</span></div>` : ''}
+  ${contactsHTML(s)}
 </div>
 <div class="meta">
   <div><small>Receipt No.</small><b>${esc(pay.no)}</b></div>
-  <div class="r"><small>Date</small><b>${esc(dmy(pay.date) || '—')}</b></div>
+  <div><small>Date</small><b>${esc(dmy(pay.date) || '—')}</b></div>
+  <div><small>Paid by</small><b>${esc(pay.mode || 'Cash')}</b></div>
 </div>
 <div class="body">
-  <div class="big"><span>AMOUNT RECEIVED</span><b>${inr(pay.amount)}</b></div>
+  <div class="ok"><i>${svg('<path d="M20 6 9 17l-5-5"/>', 24)}</i><small>PAYMENT RECEIVED</small><b>${inr(pay.amount)}</b></div>
+  <div class="bar"><div class="t"><i style="width:${m.net > 0 ? Math.min(100, Math.round((upto / m.net) * 100)) : 100}%"></i></div><div class="l"><span>${inr(upto)} paid of ${inr(m.net)}</span><span>${m.net - upto > 0 ? inr(m.net - upto) + ' left' : 'Fully paid'}</span></div></div>
   <div class="amts">
     ${row('Received from', p.customerName)}
     ${row('Mobile', p.mobile)}
@@ -309,12 +350,12 @@ export function paymentHTML(p, settings, ledger, pay) {
     ${row('Note', pay.note)}
     ${row('For booking', 'Sl. No. ' + p.serial + ' · ' + dmy(p.bookingDate))}
   </div>
-  <h3>ACCOUNT</h3>
+  <div class="tot"><h3>ACCOUNT</h3>
   <div class="amts">
     <div><span>Bill total</span><b>${inr(m.net)}</b></div>
     <div class="minus"><span>Paid till this receipt</span><b>${inr(upto)}</b></div>
-    <div class="strong"><span>Balance after this payment</span><b>${inr(Math.max(0, m.net - upto))}</b></div>
-  </div>
+    <div class="strong"><span>Balance after this payment</span><b style="color:${m.net - upto > 0 ? D.deep : D.good}">${inr(Math.max(0, m.net - upto))}</b></div>
+  </div></div>
   <div class="sig"><div><div class="top"><i>${esc(p.customerName || '')}</i></div><span>Customer signature</span></div><div><div class="top">${sigImg ? `<img src="${esc(sigImg)}" alt="Authorised signature">` : ''}</div><span>${esc(s.signTitle || 'Authorised signature')}</span>${s.signName ? `<em>${esc(s.signName)}</em>` : ''}</div></div>
 </div>
 </div>
