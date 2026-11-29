@@ -2,7 +2,7 @@
   "expo": {
     "name": "Regal Music Manager",
     "slug": "regal-music-manager",
-    "version": "1.0.2",
+    "version": "1.0.3",
     "orientation": "portrait",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -17,7 +17,7 @@
         "backgroundImage": "./assets/adaptive-background.png",
         "backgroundColor": "#3a1fb8"
       },
-      "versionCode": 3,
+      "versionCode": 4,
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.USE_BIOMETRIC",
