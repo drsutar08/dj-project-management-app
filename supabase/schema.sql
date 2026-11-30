@@ -276,6 +276,17 @@ grant execute on function public.admin_add_credits(uuid, integer, text, text) to
 
 
 -- ---------- Sign-up from the app ----------
+-- Phones that were given free credits. Kept even when the phone logs out, so signing up again gives no more.
+create table if not exists public.free_credit_phones (
+  device_id   text primary key,
+  business_id uuid references public.businesses(id) on delete set null,
+  given_at    timestamptz not null default now()
+);
+alter table public.free_credit_phones enable row level security;
+revoke all on public.free_credit_phones from anon, authenticated;
+insert into public.free_credit_phones (device_id, business_id)
+  select distinct on (device_id) device_id, business_id from public.devices order by device_id, first_seen
+  on conflict (device_id) do nothing;
 alter table public.businesses add column if not exists referred_by uuid references public.businesses(id) on delete set null;
 alter table public.businesses add column if not exists referral_rewarded boolean not null default true;
 alter table public.businesses add column if not exists gstin text;
@@ -353,7 +364,8 @@ begin
 
   select free_credits into v_free from public.app_settings where id = 1;
   v_free := coalesce(v_free, 5);
-  if p_device_id is not null and exists (select 1 from public.devices where device_id = p_device_id) then
+  if p_device_id is not null and (exists (select 1 from public.devices where device_id = p_device_id)
+                                  or exists (select 1 from public.free_credit_phones where device_id = p_device_id)) then
     v_free := 0;
   end if;
 
@@ -371,6 +383,9 @@ begin
   returning * into v_biz;
   insert into public.accounts (user_id, business_id, username) values (v_uid, v_biz.id, v_username);
   if v_free > 0 then
+    if p_device_id is not null then
+      insert into public.free_credit_phones (device_id, business_id) values (left(p_device_id, 80), v_biz.id) on conflict (device_id) do nothing;
+    end if;
     update public.businesses set credits = credits + v_free where id = v_biz.id returning * into v_biz;
     insert into public.credit_log (business_id, change, balance, reason, note)
     values (v_biz.id, v_free, v_biz.credits, 'free', 'Free bookings on sign-up');
@@ -384,31 +399,10 @@ begin
 end;
 $$;
 
--- Admin only: figures for each business (bookings made, credits bought, last active, phones).
-create or replace function public.admin_business_stats()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = public
-as $$
-  select coalesce(jsonb_agg(jsonb_build_object(
-    'business_id', b.id,
-    'bookings', (select count(*) from public.booking_credits c where c.business_id = b.id and c.refunded_at is null),
-    'refunds', (select count(*) from public.booking_credits c where c.business_id = b.id and c.refunded_at is not null),
-    'bought', coalesce((select sum(change) from public.credit_log l where l.business_id = b.id and l.reason = 'topup'), 0),
-    'free', coalesce((select sum(change) from public.credit_log l where l.business_id = b.id and l.reason = 'free'), 0),
-    'last_active', (select max(last_seen) from public.devices d where d.business_id = b.id),
-    'phones', (select count(*) from public.devices d where d.business_id = b.id)
-  )), '[]'::jsonb) from public.businesses b;
-$$;
-
 revoke all on function public.app_info() from public;
 grant execute on function public.app_info() to anon, authenticated;
 revoke all on function public.app_register(text, text, text, text, text) from public, anon;
 grant execute on function public.app_register(text, text, text, text, text) to authenticated;
-revoke all on function public.admin_business_stats() from public, anon, authenticated;
-grant execute on function public.admin_business_stats() to service_role;
 
 -- ---------- Online payments (Razorpay) ----------
 -- Turned on in the admin panel (Price & payment) once the Razorpay keys are saved as Edge Function secrets.
@@ -490,6 +484,8 @@ grant execute on function public.app_info() to anon, authenticated;
 
 -- ---------- More settings shown in the app (admin panel → Settings) ----------
 alter table public.app_settings add column if not exists referral_credits integer not null default 5 check (referral_credits between 0 and 1000);
+-- Most referral rewards one business can earn in 30 days (stops fake accounts made to farm credits). 0 = no limit.
+alter table public.app_settings add column if not exists referral_monthly_cap integer not null default 5 check (referral_monthly_cap between 0 and 1000);
 alter table public.app_settings add column if not exists min_version_code integer not null default 0;     -- below this the app must update
 alter table public.app_settings add column if not exists latest_version_code integer not null default 0;  -- below this the app suggests updating
 alter table public.app_settings add column if not exists update_url text;
@@ -514,7 +510,7 @@ as $$
   select jsonb_build_object(
     'free_credits', free_credits, 'price_per_credit', price_per_credit, 'packs', to_jsonb(packs),
     'upi_id', upi_id, 'payee_name', payee_name, 'whatsapp', whatsapp, 'note', note, 'online_payments', online_payments,
-    'referral_credits', referral_credits,
+    'referral_credits', referral_credits, 'referral_monthly_cap', referral_monthly_cap,
     'min_version_code', min_version_code, 'latest_version_code', latest_version_code, 'update_url', update_url, 'update_note', update_note,
     'announcement', announcement, 'announcement_id', announcement_id,
     'seller_name', seller_name, 'seller_address', seller_address, 'seller_gstin', seller_gstin, 'gst_percent', gst_percent,
@@ -533,10 +529,16 @@ set search_path = public
 as $$
 declare
   v_n integer;
+  v_cap integer;
   v_biz public.businesses;
 begin
-  select coalesce(referral_credits, 0) into v_n from public.app_settings where id = 1;
+  select coalesce(referral_credits, 0), coalesce(referral_monthly_cap, 0) into v_n, v_cap from public.app_settings where id = 1;
   if v_n <= 0 then return; end if;
+  if v_cap > 0 and (select count(*) from public.credit_log
+                     where business_id = p_referrer and reason = 'free' and note like 'Referral reward%'
+                       and created_at > now() - interval '30 days') >= v_cap then
+    return;
+  end if;
   update public.businesses set credits = credits + v_n where id = p_referrer and not blocked returning * into v_biz;
   if not found then return; end if;
   insert into public.credit_log (business_id, change, balance, reason, note)
@@ -598,6 +600,10 @@ declare
   v_out jsonb;
   v_cursor bigint;
   v_more boolean;
+  v_now bigint := (extract(epoch from clock_timestamp()) * 1000)::bigint;
+  v_u bigint;
+  v_id text;
+  v_since_ms bigint;
 begin
   select * into v_acc from public.accounts where user_id = auth.uid();
   if not found then
@@ -610,12 +616,36 @@ begin
   if jsonb_typeof(coalesce(p_changes, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_changes, '[]'::jsonb)) > 300 then
     return jsonb_build_object('ok', false, 'reason', 'too_many');
   end if;
+  -- Phones of the same business take turns. Without this, a phone could fetch change 101 while change 100 is still
+  -- being saved by another phone, move its cursor past 100 and never see it.
+  perform pg_advisory_xact_lock(hashtextextended('cloud_sync:' || v_biz.id::text, 0));
+
+  -- Bookings made from this time on must have used a credit (older ones were made before credits existed).
+  v_since_ms := (extract(epoch from greatest(v_biz.created_at, timestamptz '2026-11-30')) * 1000)::bigint;
 
   for v_ch in select * from jsonb_array_elements(coalesce(p_changes, '[]'::jsonb)) loop
     continue when (v_ch->>'key') is null or (v_ch->>'u') is null;
     continue when pg_column_size(v_ch->'data') > 400000; -- far bigger than any record without photos
+    -- A phone whose clock is ahead can't push its changes into the future: at most 10 minutes past the server's time.
+    v_u := least((v_ch->>'u')::bigint, v_now + 600000);
+
+    -- A new booking that never used a credit (for example from a changed app): charge it now, like a booking saved
+    -- offline. Bookings that used one, or were refunded, are left alone.
+    if (v_ch->>'key') like 'projects:%' and not coalesce((v_ch->>'deleted')::boolean, false) then
+      v_id := substr(v_ch->>'key', 10);
+      if length(v_id) between 1 and 80
+         and coalesce((v_ch->'data'->>'ts')::numeric, v_now) >= v_since_ms
+         and not exists (select 1 from public.cloud_records where business_id = v_biz.id and key = v_ch->>'key')
+         and not exists (select 1 from public.booking_credits where business_id = v_biz.id and booking_id = v_id) then
+        update public.businesses set credits = credits - 1 where id = v_biz.id returning * into v_biz;
+        insert into public.booking_credits (business_id, booking_id, device_id) values (v_biz.id, v_id, left(p_device, 80));
+        insert into public.credit_log (business_id, change, balance, reason, booking_id, note)
+        values (v_biz.id, -1, v_biz.credits, 'booking', v_id, 'Charged by cloud sync');
+      end if;
+    end if;
+
     insert into public.cloud_records as r (business_id, key, u, data, deleted, device)
-    values (v_biz.id, left(v_ch->>'key', 160), (v_ch->>'u')::bigint,
+    values (v_biz.id, left(v_ch->>'key', 160), v_u,
             case when coalesce((v_ch->>'deleted')::boolean, false) then null else v_ch->'data' end,
             coalesce((v_ch->>'deleted')::boolean, false), left(p_device, 80))
     on conflict (business_id, key) do update
@@ -628,7 +658,7 @@ begin
          max(seq), count(*) >= 500
     into v_out, v_cursor, v_more
     from (select * from public.cloud_records where business_id = v_biz.id and seq > coalesce(p_since, 0) order by seq limit 500) x;
-  return jsonb_build_object('ok', true, 'changes', v_out, 'cursor', coalesce(v_cursor, p_since, 0), 'more', coalesce(v_more, false));
+  return jsonb_build_object('ok', true, 'changes', v_out, 'cursor', coalesce(v_cursor, p_since, 0), 'more', coalesce(v_more, false), 'now', v_now);
 end;
 $$;
 revoke all on function public.cloud_sync(bigint, jsonb, text) from public, anon;
@@ -671,3 +701,84 @@ as $$
 $$;
 revoke all on function public.admin_revenue() from public, anon, authenticated;
 grant execute on function public.admin_revenue() to service_role;
+
+-- ---------- Photos in the cloud (Supabase Storage, bucket "photos") ----------
+-- Each business's photos are in a folder named after its id: <business id>/<photo id>.jpg, plus its logo and signature.
+-- Only logins of that business can read or add them (and not while the business is blocked).
+create or replace function public.my_business_id()
+returns uuid
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select a.business_id from public.accounts a join public.businesses b on b.id = a.business_id
+   where a.user_id = auth.uid() and not b.blocked;
+$$;
+revoke all on function public.my_business_id() from public, anon;
+grant execute on function public.my_business_id() to authenticated;
+
+-- Number of photos a business has in the cloud (0 where Storage is not available, for example in tests).
+create or replace function public.cloud_photo_count(p_business_id uuid)
+returns table (name text)
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+begin
+  if to_regclass('storage.objects') is null then return; end if;
+  return query execute 'select name from storage.objects where bucket_id = ''photos'' and name like $1' using p_business_id::text || '/%';
+end;
+$$;
+revoke all on function public.cloud_photo_count(uuid) from public, anon, authenticated;
+
+do $do$
+begin
+  if to_regclass('storage.objects') is null then
+    raise notice 'Supabase Storage not found: skipping the photos bucket.';
+    return;
+  end if;
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('photos', 'photos', false, 5242880, array['image/jpeg', 'image/png'])
+  on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+  drop policy if exists "djk photos read" on storage.objects;
+  drop policy if exists "djk photos add" on storage.objects;
+  drop policy if exists "djk photos change" on storage.objects;
+  drop policy if exists "djk photos delete" on storage.objects;
+  create policy "djk photos read" on storage.objects for select to authenticated
+    using (bucket_id = 'photos' and (storage.foldername(name))[1] = public.my_business_id()::text);
+  create policy "djk photos add" on storage.objects for insert to authenticated
+    with check (bucket_id = 'photos' and (storage.foldername(name))[1] = public.my_business_id()::text);
+  create policy "djk photos change" on storage.objects for update to authenticated
+    using (bucket_id = 'photos' and (storage.foldername(name))[1] = public.my_business_id()::text)
+    with check (bucket_id = 'photos' and (storage.foldername(name))[1] = public.my_business_id()::text);
+  create policy "djk photos delete" on storage.objects for delete to authenticated
+    using (bucket_id = 'photos' and (storage.foldername(name))[1] = public.my_business_id()::text);
+end
+$do$;
+
+-- Admin only: figures for each business (bookings made, credits bought, last active, phones).
+create or replace function public.admin_business_stats()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+    'business_id', b.id,
+    'bookings', (select count(*) from public.booking_credits c where c.business_id = b.id and c.refunded_at is null),
+    'refunds', (select count(*) from public.booking_credits c where c.business_id = b.id and c.refunded_at is not null),
+    'bought', coalesce((select sum(change) from public.credit_log l where l.business_id = b.id and l.reason = 'topup'), 0),
+    'free', coalesce((select sum(change) from public.credit_log l where l.business_id = b.id and l.reason = 'free'), 0),
+    'last_active', (select max(last_seen) from public.devices d where d.business_id = b.id),
+    'phones', (select count(*) from public.devices d where d.business_id = b.id),
+    'cloud_bookings', (select count(*) from public.cloud_records r where r.business_id = b.id and r.key like 'projects:%' and not r.deleted),
+    'photos', (select count(*) from public.cloud_photo_count(b.id))
+  )), '[]'::jsonb) from public.businesses b;
+$$;
+
+revoke all on function public.admin_business_stats() from public, anon, authenticated;
+grant execute on function public.admin_business_stats() to service_role;

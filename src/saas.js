@@ -4,6 +4,7 @@ import appConfig from '../app.json';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Crypto from 'expo-crypto';
+import * as Application from 'expo-application';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStore } from './store';
 import { useTheme } from './theme';
@@ -63,13 +64,19 @@ export async function readSession() {
 const saveSession = (s) => AsyncStorage.setItem(SESSION_KEY, JSON.stringify(s)).catch(() => {});
 const clearSession = () => AsyncStorage.removeItem(SESSION_KEY).catch(() => {});
 
-// A random id for this phone, kept apart from the business data (so restoring a backup doesn't change it).
+// An id for this phone, kept apart from the business data (so restoring a backup doesn't change it).
+// On Android it comes from the phone itself, so it stays the same when the app is uninstalled and installed again
+// (and free credits can't be claimed again that way). Phones that already have an id keep it.
 export async function deviceId() {
   try {
     const have = await AsyncStorage.getItem(DEVICE_KEY);
     if (have) return have;
   } catch (e) {}
-  const id = 'ph-' + (Crypto.randomUUID ? Crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
+  let androidId = '';
+  try { if (Platform.OS === 'android' && Application.getAndroidId) androidId = String(Application.getAndroidId() || ''); } catch (e) {}
+  const id = /^[0-9a-f]{8,64}$/i.test(androidId)
+    ? 'and-' + androidId.toLowerCase()
+    : 'ph-' + (Crypto.randomUUID ? Crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2));
   await AsyncStorage.setItem(DEVICE_KEY, id).catch(() => {});
   return id;
 }
@@ -238,11 +245,11 @@ export async function refundBookingCredit(bookingId) {
   if (!saasEnabled()) return { refunded: false };
   const p = await readPending();
   if (p.use.includes(bookingId)) {
-    // Never charged (saved offline and not sent yet): just drop it.
+    // Saved offline and not charged by this phone yet: drop it. Cloud sync may have charged it meanwhile, so the
+    // server is still asked below (it answers "not charged" otherwise).
     p.use = p.use.filter((v) => v !== bookingId);
     await savePending(p);
     creditsChanged();
-    return { refunded: true };
   }
   try {
     const x = await rpc('app_refund_credit', { p_booking_id: bookingId });
@@ -263,6 +270,19 @@ async function callFunction(name, body) {
   s = await freshSession(s);
   if (!s) return { signedOut: true };
   return { r: await request('/functions/v1/' + name, { token: s.access_token, body }) };
+}
+
+// Headers for calling the server as the logged-in business (photos in the cloud). null when logged out or offline.
+export async function authHeaders() {
+  try {
+    let s = await readSession();
+    if (!s || !s.refresh_token) return null;
+    s = await freshSession(s);
+    if (!s) return null;
+    return { apikey: SAAS_ANON_KEY, Authorization: 'Bearer ' + s.access_token, businessId: s.businessId || null };
+  } catch (e) {
+    return null;
+  }
 }
 
 // Cloud sync: sends changes, gets the other phones' changes since the given cursor. Throws with a plain message.
@@ -717,7 +737,11 @@ export function AuthGate({ children }) {
   const hasData = !!(store.projects.length || store.employees.length || store.items.length || store.expenses.length || store.ledger.length);
   const mismatch = !!(bizId && mine && mine !== bizId && hasData);
   useEffect(() => {
-    if (bizId && (!mine || (mine !== bizId && !hasData))) store.saveSettings({ saasBusinessId: bizId });
+    if (!bizId) return;
+    if (!mine) store.saveSettings({ saasBusinessId: bizId });
+    // Another business used this phone before, with no bookings left: start clean so its settings (name, bank,
+    // logo) don't carry over. Lock, theme and language stay.
+    else if (mine !== bizId && !hasData) store.resetForJoin({ saasBusinessId: bizId });
   }, [bizId, mine, hasData]);
 
   // After sign-up: fill the business name and mobile into Business details if they are still empty.
@@ -728,7 +752,7 @@ export function AuthGate({ children }) {
     if (!String(store.settings.name || '').trim() && profile.business) patch.name = profile.business;
     if (!String(store.settings.phones || '').trim() && profile.phone) patch.phones = profile.phone;
     if (Object.keys(patch).length) store.saveSettings(patch);
-  }, [profile && profile.business]);
+  }, [profile && profile.business, mine]);
 
   const logout = () => signOut();
 

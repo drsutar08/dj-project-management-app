@@ -115,6 +115,7 @@ export async function handle(req, env, fetchFn = fetch) {
       }
       const int = (k, lo, hi, msg) => { if (k in body) { const v = Number(body[k]); if (!Number.isInteger(v) || v < lo || v > hi) throw new Problem(400, msg); patch[k] = v; } };
       int('referral_credits', 0, 1000, 'Referral credits must be a whole number from 0 to 1000.');
+      int('referral_monthly_cap', 0, 1000, 'The referral limit must be a whole number from 0 to 1000 (0 = no limit).');
       int('min_version_code', 0, 100000, 'Version numbers must be whole numbers.');
       int('latest_version_code', 0, 100000, 'Version numbers must be whole numbers.');
       if ('update_url' in body) { const v = clean(body.update_url, 300); if (v && !/^https:\/\//.test(v)) throw new Problem(400, 'The update link must start with https://'); patch.update_url = v; }

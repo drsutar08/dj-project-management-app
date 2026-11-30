@@ -18,6 +18,7 @@ export function StoreProvider({ children }) {
         const raw = await AsyncStorage.getItem(KEY);
         if (raw) {
           const d = JSON.parse(raw);
+          if (d.settings && d.settings.clockOffset) setClockOffset(d.settings.clockOffset);
           setState({
             settings: { ...DEFAULT_SETTINGS, ...(d.settings || {}) },
             employees: d.employees || [],
@@ -129,7 +130,14 @@ export function StoreProvider({ children }) {
       // Mark every record as "to send" (first time this phone shares its data).
       markAllForSync: (opts) => setRaw((s) => markAll(s, opts)),
       // Apply changes that came from the other phone. Does not mark them "to send" again.
-      applyRemote: (changes, sent, serverNow, cursorKey) => setRaw((s) => applyRemoteChanges(s, changes, sent, serverNow, cursorKey)),
+      applyRemote: (changes, sent, serverNow, cursorKey, opts) => setRaw((s) => applyRemoteChanges(s, changes, sent, serverNow, cursorKey, opts)),
+      // Changes one picture of a booking (docs) or an expense (photos). local = only this phone (where the file is
+      // kept), not sent to the other phones; otherwise it is a normal change (for example the picture's cloud copy).
+      setPicture: (kind, recId, picId, fields, local) => (local ? setRaw : setState)((s) => {
+        const field = PICTURE_FIELDS[kind];
+        if (!field) return s;
+        return { ...s, [kind]: s[kind].map((r) => (r.id !== recId ? r : { ...r, [field]: (r[field] || []).map((p) => (p.id === picId ? { ...p, ...fields } : p)) })) };
+      }),
       // Joining a business: start this phone empty, keep its own lock, theme and language.
       resetForJoin: (localSettings) =>
         setRaw((s) => ({
@@ -152,19 +160,27 @@ export function useStore() {
 // Records are shared between phones. Each changed record gets "u" (time of the change) and is
 // marked dirty ("to send"); a deleted one leaves a tombstone so the other phone deletes it too.
 export const KINDS = ['projects', 'employees', 'ledger', 'expenses', 'items', 'moves'];
+// Where each kind keeps its pictures: { id, uri (this phone's file), cloud (path of the copy in the cloud) }.
+export const PICTURE_FIELDS = { projects: 'docs', expenses: 'photos' };
 // Settings that belong to this phone only and are never shared.
 export const LOCAL_SETTINGS = ['lockPin', 'lockBio', 'theme', 'lang', 'remindersOn', 'remindAt', 'remindBalance', 'lastBackupAt',
   'sheetUrl', 'sheetSecret', 'sheetOn', 'sheetLastAt', 'sheetError', 'teamOn', 'teamCursor', 'teamLastAt', 'teamError', 'role', 'deviceId',
-  'signature', 'logo', 'settingsU', 'saasBusinessId', 'cloudCursor', 'cloudLastAt', 'cloudError', 'dismissedNotice', 'cloudInit'];
+  'signature', 'logo', 'settingsU', 'saasBusinessId', 'cloudCursor', 'cloudLastAt', 'cloudError', 'dismissedNotice', 'cloudInit', 'logoCloudLocal', 'signatureCloudLocal', 'clockOffset'];
 export const sharedSettings = (st) => {
   const out = {};
   Object.keys(st || {}).forEach((k) => { if (!LOCAL_SETTINGS.includes(k)) out[k] = st[k]; });
   return out;
 };
 
+// The phone's clock can be wrong. Cloud sync tells us the server's time; changes are stamped with the corrected time
+// so "newest change wins" compares like with like across phones.
+let clockOffset = 0;
+export const setClockOffset = (ms) => { clockOffset = Number.isFinite(Number(ms)) ? Number(ms) : 0; };
+export const nowMs = () => Date.now() + clockOffset;
+
 export function track(prev, next) {
   if (!prev || next === prev) return next;
-  const now = Date.now();
+  const now = nowMs();
   const sync = { dirty: { ...((prev.sync && prev.sync.dirty) || {}) }, tomb: { ...((prev.sync && prev.sync.tomb) || {}) } };
   const out = { ...next };
   KINDS.forEach((k) => {
@@ -191,7 +207,7 @@ export function track(prev, next) {
 
 // Marks every record (and, unless opts.settings is false, the shared settings) to be sent.
 export function markAll(s, opts = {}) {
-  const now = Date.now();
+  const now = nowMs();
   const dirty = { ...((s.sync && s.sync.dirty) || {}) };
   const out = { ...s };
   KINDS.forEach((k) => { out[k] = (s[k] || []).map((x) => { dirty[k + ':' + x.id] = true; return x.u ? x : { ...x, u: now }; }); });
@@ -214,23 +230,28 @@ function keepLocalPictures(remote, local) {
 }
 
 // cursorKey: where this phone remembers how far it has fetched (cloudCursor for cloud sync).
-export function applyRemoteChanges(s, changes, sent, serverNow, cursorKey = 'teamCursor') {
+// opts.forceSettings: take the shared settings that arrive even if this phone's are newer (first cloud sync).
+export function applyRemoteChanges(s, changes, sent, serverNow, cursorKey = 'teamCursor', opts = {}) {
   const out = { ...s, sync: { dirty: { ...s.sync.dirty }, tomb: { ...s.sync.tomb } } };
   (changes || []).forEach((ch) => {
     const [kind, ...rest] = String(ch.key).split(':');
     const id = rest.join(':');
     if (kind === 'settings') {
-      if (ch.data && Number(ch.u) > Number(s.settings.settingsU || 0)) {
+      if (ch.data && (opts.forceSettings || Number(ch.u) > Number(s.settings.settingsU || 0))) {
         const mine = {};
         LOCAL_SETTINGS.forEach((k) => { if (k in out.settings) mine[k] = out.settings[k]; });
         out.settings = { ...out.settings, ...ch.data, ...mine, settingsU: Number(ch.u) };
+        if (opts.forceSettings) delete out.sync.dirty[ch.key];
       }
       return;
     }
     if (!KINDS.includes(kind)) return;
     const list = out[kind];
     const local = list.find((x) => x.id === id);
-    const localU = Math.max(Number((local && local.u) || 0), Number(out.sync.tomb[ch.key] || 0));
+    let localU = Math.max(Number((local && local.u) || 0), Number(out.sync.tomb[ch.key] || 0));
+    // A change stamped in the future by a wrong clock on this phone must not block everyone else's changes for ever:
+    // the server keeps times at most 10 minutes ahead of its own clock.
+    if (opts.serverNow) localU = Math.min(localU, Number(opts.serverNow) + 600000);
     if (Number(ch.u) <= localU) return; // this phone has the same or a newer version
     if (ch.deleted) {
       out[kind] = list.filter((x) => x.id !== id);
@@ -249,8 +270,10 @@ export function applyRemoteChanges(s, changes, sent, serverNow, cursorKey = 'tea
     const cur = kind === 'settings' ? out.settings.settingsU : ((out[kind] || []).find((x) => x.id === id) || {}).u || out.sync.tomb[key];
     if (Number(cur || 0) <= Number(u)) delete out.sync.dirty[key];
   });
+  let offset = out.settings.clockOffset || 0;
+  if (opts.serverNow) { offset = Number(opts.serverNow) - Date.now(); setClockOffset(offset); }
   out.settings = cursorKey === 'cloudCursor'
-    ? { ...out.settings, cloudCursor: serverNow, cloudLastAt: new Date().toISOString(), cloudError: '' }
+    ? { ...out.settings, cloudCursor: serverNow, cloudLastAt: new Date().toISOString(), cloudError: '', clockOffset: offset }
     : { ...out.settings, teamCursor: serverNow, teamLastAt: new Date().toISOString(), teamError: '' };
   return out;
 }

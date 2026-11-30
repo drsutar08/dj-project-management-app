@@ -13,6 +13,7 @@ import { tr } from './src/i18n';
 import { LockGate } from './src/lock';
 import { AuthGate } from './src/saas';
 import { CloudSync } from './src/cloudSync';
+import { CloudPhotos } from './src/cloudPhotos';
 import BuyCreditsScreen from './src/screens/BuyCreditsScreen';
 import { ReminderScheduler } from './src/reminders';
 import AttendanceScreen from './src/screens/AttendanceScreen';
@@ -139,6 +140,7 @@ function Root() {
     <NavigationContainer theme={navTheme} ref={navRef}>
       <ReminderScheduler />
       <CloudSync />
+      <CloudPhotos />
       <StatusBar style={c.dark ? 'light' : 'dark'} />
       <Stack.Navigator screenOptions={header}>
         <Stack.Screen name="Tabs" component={Tabs} options={{ headerShown: false }} />

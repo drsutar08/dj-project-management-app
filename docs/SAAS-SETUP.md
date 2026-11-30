@@ -83,21 +83,32 @@ notices it first, and the amount always comes from your price, never from the ph
 - **Sign up**: business name, your name, mobile, username and password. They go straight in with the free
   credits, and Business details starts filled in with the business name and mobile.
 - **Free credits once per phone**: a phone that already used DJ Khata for another business gets no free credits
-  again (this stops people signing up over and over for free bookings).
+  again, even after logging out or (from 1.0.5, on Android) reinstalling the app. This stops people signing up over
+  and over for free bookings.
 - **Credits**: each new booking uses 1 credit; editing is free. Home shows a reminder at 3 or fewer. At 0, saving
   a new booking opens **Buy credits** (packs, price, UPI QR, WhatsApp button, Check for new credits).
 - **Deleting a booking** within 24 hours gives the credit back.
+- **Checked by the server too**: a new booking that reaches the cloud without having used a credit (for example
+  from a changed copy of the app) is charged then. Its credit history line says "Charged by cloud sync".
+- **Phone clocks**: each phone corrects its clock with the server's time when it syncs, so a phone with a wrong
+  date can't make its changes win over newer ones.
 - **Phones**: no limit. Every phone is listed in the admin panel.
 - **No internet**: the app keeps working for up to 7 days. Up to 3 new bookings can be saved offline if credits are
   left; they use credits when the phone is back online.
 - **Log out** (Business details → bottom of the page) keeps the bookings on the phone.
 - **Cloud sync**: bookings, staff, payments, expenses, stock and business settings are saved to the business's
   space on the server (table `cloud_records`). Every phone logged in to the same business sees the same data, and a
-  new phone gets everything after logging in. The newest change to a record wins. Photos (documents, bill photos,
-  signature, logo) stay on the phone they were added on. Business details → Cloud sync shows when it last synced.
+  new phone gets everything after logging in. The newest change to a record wins. Business details → Cloud sync
+  shows when it last synced.
+- **Photos in the cloud**: booking documents, expense bill photos, the logo and the signature are copied to the
+  business's private folder in Supabase Storage (bucket `photos`) and downloaded by its other phones. Only that
+  business's logins can open them. Deleting a document deletes its cloud copy. A photo is about 100–300 KB, so the
+  free plan's 1 GB holds a few thousand; the admin panel shows "Photos in cloud" for each business.
 - **Invite & earn**: a business's referral code is its username. A new business that signs up with it gets the
   referral credits as extra free bookings (only on a new phone), and the inviter gets the same number when the new
-  business makes its first booking. Set the number, or 0 to stop it, in the admin panel → Settings.
+  business makes its first booking. Set the number, or 0 to stop it, in the admin panel → Settings. A business can
+  earn at most 5 referral rewards in 30 days (change it, or 0 for no limit, under "Most rewards per business in 30
+  days"), so fake accounts can't farm credits.
 - **Forgot password**: login screen → Forgot password? → a 6-digit code by SMS to the business's mobile (works for
   10 minutes; 5 codes a day, 5 tries a code). Until SMS is set up (below), it offers to WhatsApp you instead.
 - **Receipts**: after paying online, Buy credits → Your purchases → Receipt makes a PDF. With your GSTIN and GST %

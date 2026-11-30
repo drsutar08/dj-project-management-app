@@ -20,6 +20,8 @@ Everything the server needs is in this folder. The app and the admin panel only 
 | `booking_credits` | Which booking used a credit (so it is charged once and refunded once). |
 | `app_settings` | Your price per credit, packs, UPI ID, WhatsApp, free credits for new sign-ups, and whether online payment is on. |
 | `cloud_records` | Cloud sync: one row per booking, staff member, payment, expense, stock item and stock move, plus the business settings. |
+| `free_credit_phones` | Phones that were given free credits. Kept after Log out, so signing up again on the same phone gives no more. |
+| Storage bucket `photos` | Booking documents, expense bill photos, logos and signatures. Private: one folder per business (its id), readable only by that business's logins. |
 | `password_resets` | One-time codes for Forgot password (hashed, 10 minutes). |
 | `payments` | Each online payment: business, credits, amount, Razorpay link and payment id, status (created, paid, expired…). |
 | `admins` | Who can use the admin panel. |
@@ -35,10 +37,12 @@ Everything the server needs is in this folder. The app and the admin panel only 
 | `admin_add_credits(...)` | Admin function only | Adds or corrects credits. |
 | `admin_business_stats()` | Admin function only | Bookings made, credits bought, last active and phones per business. |
 | `credit_payment(...)` | Payments function only | Marks an online payment paid and adds its credits, exactly once. |
-| `cloud_sync(...)` | App, in the background | Sends this phone's changes and returns the other phones' changes (newest wins). |
+| `cloud_sync(...)` | App, in the background | Sends this phone's changes and returns the other phones' changes (newest wins). Phones of one business take turns, so none misses a change. Uses the server's clock (a phone's time can be at most 10 minutes ahead), and charges 1 credit for a new booking that arrives without having used one. |
 | `app_payments()` | App, Buy credits | The business's paid online purchases, for receipts. |
 | `reward_referrer(...)` | app_use_credit only | Gives the inviting business its referral credits on the invited business's first booking. |
 | `admin_revenue()` | Admin function only | Online payments and credits sold per day (30 days) and per month (12 months). |
+| `my_business_id()` | Storage rules | The logged-in business (none while blocked). The `photos` bucket rules allow only that business's folder. |
+| `cloud_photo_count(...)` | admin_business_stats only | How many photos a business has in the cloud. |
 
 ## Auth settings (Supabase → Authentication)
 - **Allow new users to sign up: on**, so businesses can sign up in the app.

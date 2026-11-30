@@ -479,7 +479,7 @@ function CloudSection() {
       <T muted size={13}>Bookings, staff, payments, expenses, stock and these settings are saved to your DJ Khata account. Every phone logged in to this business sees the same data, and a new phone gets everything after logging in.</T>
       {pending ? <T muted size={12.5}>{pending + ' change' + (pending === 1 ? '' : 's') + ' waiting to be sent.'}</T> : null}
       <Btn title={busy ? 'Syncing…' : 'Sync now'} onPress={go} disabled={busy} />
-      <T muted size={12}>Photos (documents, bill photos, signature, logo) stay on the phone they were added on. Keep making backups too.</T>
+      <T muted size={12}>Photos (documents, bill photos, signature, logo) are saved to the cloud too, so every phone sees them. Keep making backups as well.</T>
     </Card>
   );
 }

@@ -6,6 +6,7 @@ import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system';
 import { manipulateAsync, SaveFormat } from 'expo-image-manipulator';
 import { uid } from './utils';
+import { deleteCloudPhoto } from './cloudPhotos';
 
 export const DOC_TYPES = ['Aadhaar copy', 'Agreement', 'Payment proof', 'Programme photo', 'Other'];
 const MAX_WIDTH = 1400; // pixels: readable when zoomed, small to store
@@ -33,7 +34,8 @@ export async function pickDocument(fromCamera) {
   return { id, uri: dest, width: out.width, height: out.height };
 }
 
-// Deletes the saved file (phone only). Inline pictures need nothing.
+// Deletes the saved file (phone only; inline pictures need nothing) and the copy in the cloud.
 export async function removeDocumentFile(doc) {
   if (doc && doc.uri && DIR && doc.uri.startsWith(DIR)) await FileSystem.deleteAsync(doc.uri, { idempotent: true }).catch(() => {});
+  if (doc && doc.cloud) deleteCloudPhoto(doc.cloud);
 }

@@ -357,7 +357,7 @@ export default function BookingDetailScreen({ navigation, route }) {
             {docs.map((d) => (
               <Pressable
                 key={d.id}
-                onPress={() => (d.uri ? setViewDoc(d) : toast('This document is on the other phone.'))}
+                onPress={() => (d.uri ? setViewDoc(d) : toast(d.cloud ? 'Downloading this document. Try again in a moment.' : 'This document is on the phone it was added on.'))}
                 accessibilityRole="button"
                 accessibilityLabel={'Open ' + d.type}
                 style={({ pressed }) => ({ width: 100, gap: 4, opacity: pressed ? 0.8 : 1 })}
@@ -367,7 +367,7 @@ export default function BookingDetailScreen({ navigation, route }) {
                 ) : (
                   <View style={{ width: 100, height: 100, borderRadius: 14, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line, alignItems: 'center', justifyContent: 'center', gap: 4, padding: 6 }}>
                     <Icon name="phone-portrait-outline" size={22} color={c.muted} />
-                    <T muted size={11} style={{ textAlign: 'center' }}>On other phone</T>
+                    <T muted size={11} style={{ textAlign: 'center' }}>{d.cloud ? 'Downloading…' : 'On other phone'}</T>
                   </View>
                 )}
                 <T size={12} weight="700" numberOfLines={1}>{d.type}</T>

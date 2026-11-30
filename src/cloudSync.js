@@ -1,6 +1,6 @@
 // Cloud sync: every phone logged in to the same DJ Khata business shares its bookings, staff, payments,
 // expenses, stock and business settings through the DJ Khata server (Supabase, table cloud_records).
-// The newest change to a record wins. Photos stay on the phone that took them (other phones see that one exists).
+// The newest change to a record wins. Photos travel separately (cloudPhotos.js).
 import { useEffect, useMemo, useRef } from 'react';
 import { AppState } from 'react-native';
 import { useStore } from './store';
@@ -11,12 +11,17 @@ const PUSH_DELAY_MS = 5 * 1000; // after a change
 const PULL_EVERY_MS = 60 * 1000; // while the app is open
 const BATCH = 250; // changes sent per round (the server takes up to 300)
 
+// The newest store, so rounds run one after another always read this phone's latest data and cursor.
+let current = null;
+const now = (store) => (current && current.exportState ? current : store);
+
 // First sync of this phone for this business: download everything first, then mark what is on the phone to send.
 // Downloading first matters: a new phone's blank settings must never replace the business's real ones.
 async function firstSync(store) {
   const st = store.exportState();
   const r = await cloudSyncCall(0, []);
-  store.applyRemote(r.changes || [], {}, Number(r.cursor) || 0, 'cloudCursor');
+  // The business's settings in the cloud win over this phone's: they may be another business's, or older.
+  store.applyRemote(r.changes || [], {}, Number(r.cursor) || 0, 'cloudCursor', { forceSettings: true, serverNow: r.now });
   // Records that arrived keep their time, so sending them back changes nothing. Settings only go up if this
   // phone had real ones (a business name) and the cloud had none.
   const cloudHasSettings = (r.changes || []).some((c) => c.key === 'settings:main');
@@ -26,7 +31,8 @@ async function firstSync(store) {
 }
 
 // One round: send up to BATCH changes and fetch what is new. Returns true when another round is needed.
-async function round(store) {
+async function round(given) {
+  const store = now(given);
   const st0 = store.exportState();
   if (st0.settings.cloudInit !== (st0.settings.saasBusinessId || 'yes')) return firstSync(store);
   const st = store.exportState();
@@ -35,7 +41,7 @@ async function round(store) {
   const sentNow = {};
   batch.forEach((c) => { sentNow[c.key] = sent[c.key]; });
   const r = await cloudSyncCall(st.settings.cloudCursor || 0, batch);
-  store.applyRemote(r.changes || [], sentNow, Number(r.cursor) || 0, 'cloudCursor');
+  store.applyRemote(r.changes || [], sentNow, Number(r.cursor) || 0, 'cloudCursor', { serverNow: r.now });
   return !!r.more || changes.length > BATCH;
 }
 
@@ -44,6 +50,7 @@ export function CloudSync() {
   const store = useStore();
   const latest = useRef(store);
   latest.current = store;
+  current = store;
   const busy = useRef(false);
   const timer = useRef(null);
   const again = useRef(null);
@@ -78,13 +85,17 @@ export function CloudSync() {
     const first = setTimeout(run, 800);
     const iv = setInterval(run, PULL_EVERY_MS);
     const sub = AppState.addEventListener('change', (s) => { if (s === 'active') run(); });
-    return () => { clearTimeout(first); clearInterval(iv); clearTimeout(again.current); sub.remove(); };
+    return () => { clearTimeout(first); clearInterval(iv); clearTimeout(again.current); sub.remove(); current = null; };
   }, [on]);
   return null;
 }
 
 // For the "Sync now" button.
+// Each round waits a moment so the store has taken in the last answer before the next one is sent.
 export async function syncNow(store) {
   let rounds = 0;
-  while (rounds < 10 && (await round(store))) rounds += 1;
+  while (rounds < 10 && (await round(store))) {
+    rounds += 1;
+    await new Promise((r) => setTimeout(r, 400));
+  }
 }

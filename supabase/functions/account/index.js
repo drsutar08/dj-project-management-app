@@ -78,10 +78,12 @@ export async function handle(req, env, fetchFn = fetch) {
       if (!row) throw new Problem(400, 'Ask for a code first.');
       if (new Date(row.expires_at).getTime() < Date.now()) throw new Problem(400, 'That code has expired. Ask for a new one.');
       if (row.attempts >= MAX_TRIES) throw new Problem(400, 'Too many wrong tries. Ask for a new code.');
-      if ((await hashOf(code)) !== row.code_hash) {
-        await rest('password_resets?username=eq.' + encodeURIComponent(username), { method: 'PATCH', body: { attempts: row.attempts + 1 } });
-        throw new Problem(400, 'Wrong code. Check the SMS and try again.');
-      }
+      // Count this try before checking it, and only if nobody else counted one meanwhile, so many tries sent at
+      // the same moment cannot get past the limit.
+      const counted = await rest('password_resets?username=eq.' + encodeURIComponent(username) + '&attempts=eq.' + row.attempts + '&code_hash=eq.' + row.code_hash,
+        { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { attempts: row.attempts + 1 } });
+      if (!Array.isArray(counted) || !counted.length) throw new Problem(409, 'Please try again.');
+      if ((await hashOf(code)) !== row.code_hash) throw new Problem(400, 'Wrong code. Check the SMS and try again.');
       await call('/auth/v1/admin/users/' + encodeURIComponent(acc.user_id), { method: 'PUT', body: { password } });
       await rest('password_resets?username=eq.' + encodeURIComponent(username), { method: 'DELETE' });
       return reply(200, { ok: true });

@@ -91,13 +91,13 @@ export default function ExpenseFormScreen({ navigation, route }) {
         {(f.photos || []).length ? (
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
             {f.photos.map((ph) => (
-              <Pressable key={ph.id} onPress={() => (ph.uri ? setView(ph) : toast('This photo is on the other phone.'))} accessibilityRole="button" accessibilityLabel="Open bill photo">
+              <Pressable key={ph.id} onPress={() => (ph.uri ? setView(ph) : toast(ph.cloud ? 'Downloading this photo. Try again in a moment.' : 'This photo is on the phone it was added on.'))} accessibilityRole="button" accessibilityLabel="Open bill photo">
                 {ph.uri ? (
                   <Image source={{ uri: ph.uri }} style={{ width: 88, height: 88, borderRadius: 12, backgroundColor: c.surface2, borderWidth: 1, borderColor: c.line }} resizeMode="cover" />
                 ) : (
                   <View style={{ width: 88, height: 88, borderRadius: 12, backgroundColor: c.surface2, alignItems: 'center', justifyContent: 'center', padding: 6 }}>
                     <Icon name="phone-portrait-outline" size={20} color={c.muted} />
-                    <T muted size={10.5} style={{ textAlign: 'center' }}>On other phone</T>
+                    <T muted size={10.5} style={{ textAlign: 'center' }}>{ph.cloud ? 'Downloading…' : 'On other phone'}</T>
                   </View>
                 )}
               </Pressable>

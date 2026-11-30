@@ -250,6 +250,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
         <div class="panel" style="background: var(--soft-bg)">
           <h3>Invite &amp; earn</h3>
           <label class="f">Credits for a referral (each side)<input name="referral_credits" type="number" min="0" max="1000"></label>
+          <label class="f">Most rewards per business in 30 days (0 = no limit)<input name="referral_monthly_cap" type="number" min="0" max="1000"></label>
           <span class="note">A new business that signs up with another's username as its referral code gets these extra free credits, and the business that invited it gets the same when the new one makes its first booking. 0 turns referrals off.</span>
         </div>
 
@@ -564,7 +565,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
         '<dt>Joined</dt><dd>' + esc(dayTime(b.created_at)) + '</dd>' +
         (b.notes ? '<dt>Notes</dt><dd>' + esc(b.notes) + '</dd>' : '') +
       '</dl>' +
-      '<div class="boxes">' + [['Credits left', n, true], ['Bookings made', s.bookings || 0], ['Credits bought', s.bought || 0], ['Free credits', s.free || 0], ['Deleted in 24 h', s.refunds || 0], ['Last active', ago(s.last_active)]]
+      '<div class="boxes">' + [['Credits left', n, true], ['Bookings made', s.bookings || 0], ['Credits bought', s.bought || 0], ['Free credits', s.free || 0], ['Deleted in 24 h', s.refunds || 0], ['Bookings in cloud', s.cloud_bookings || 0], ['Photos in cloud', s.photos || 0], ['Last active', ago(s.last_active)]]
         .map(function (x) { return '<div class="box' + (x[2] ? ' big' : '') + '"><b>' + esc(x[1]) + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' +
       '<div class="acts">' +
         '<button class="btn primary" data-act="credits">+ Add credits</button>' +
@@ -781,7 +782,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     f.packs.value = (settings.packs || [10, 25, 50, 100]).join(', ');
     f.upi_id.value = settings.upi_id || ''; f.payee_name.value = settings.payee_name || ''; f.whatsapp.value = settings.whatsapp || ''; f.note.value = settings.note || '';
     f.online_payments.checked = !!settings.online_payments;
-    ['referral_credits', 'latest_version_code', 'min_version_code', 'gst_percent'].forEach(function (k) { f[k].value = settings[k] != null ? Number(settings[k]) : ''; });
+    ['referral_credits', 'referral_monthly_cap', 'latest_version_code', 'min_version_code', 'gst_percent'].forEach(function (k) { f[k].value = settings[k] != null ? Number(settings[k]) : ''; });
     ['announcement', 'update_url', 'update_note', 'seller_name', 'seller_gstin', 'seller_address', 'terms_url', 'privacy_url'].forEach(function (k) { f[k].value = settings[k] || ''; });
     var rz = razorpay || {};
     $('rzpStatus').innerHTML = rz.keys
@@ -805,7 +806,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     $('setSave').disabled = true;
     try {
       await admin('save_settings', { free_credits: Number(fd.get('free_credits')), price_per_credit: Number(fd.get('price_per_credit')), packs: fd.get('packs'), upi_id: fd.get('upi_id'), payee_name: fd.get('payee_name'), whatsapp: fd.get('whatsapp'), note: fd.get('note'), online_payments: $('setForm').online_payments.checked,
-        referral_credits: Number(fd.get('referral_credits') || 0), latest_version_code: Number(fd.get('latest_version_code') || 0), min_version_code: Number(fd.get('min_version_code') || 0),
+        referral_credits: Number(fd.get('referral_credits') || 0), referral_monthly_cap: Number(fd.get('referral_monthly_cap') || 0), latest_version_code: Number(fd.get('latest_version_code') || 0), min_version_code: Number(fd.get('min_version_code') || 0),
         update_url: fd.get('update_url'), update_note: fd.get('update_note'), announcement: fd.get('announcement'),
         seller_name: fd.get('seller_name'), seller_gstin: fd.get('seller_gstin'), seller_address: fd.get('seller_address'), gst_percent: Number(fd.get('gst_percent') || 0),
         terms_url: fd.get('terms_url'), privacy_url: fd.get('privacy_url') });
