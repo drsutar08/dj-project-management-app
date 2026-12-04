@@ -3,6 +3,7 @@ import { View, Text, Pressable, Platform } from 'react-native';
 import { NavigationContainer, DefaultTheme, DarkTheme, useNavigationContainerRef } from '@react-navigation/native';
 import * as Notifications from 'expo-notifications';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { Header, getHeaderTitle } from '@react-navigation/elements';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -135,6 +136,12 @@ function Root() {
     headerBackTitle: 'Back',
     // Header titles go through <T> so they follow the app language.
     headerTitle: ({ children }) => <T weight="800" size={18} numberOfLines={1}>{children}</T>,
+    // Android: draw the header in JS. The native header sometimes loses its status-bar padding
+    // (e.g. after coming back from Edit booking), so the title and buttons slide under the clock.
+    // The JS header always pads itself by the safe-area inset.
+    ...(Platform.OS === 'android'
+      ? { header: ({ options, route, back }) => <Header {...options} back={back} title={getHeaderTitle(options, route.name)} /> }
+      : null),
   };
   return (
     <NavigationContainer theme={navTheme} ref={navRef}>

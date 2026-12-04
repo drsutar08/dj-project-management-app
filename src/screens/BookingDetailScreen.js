@@ -4,7 +4,7 @@ import * as Sharing from 'expo-sharing';
 import { DOC_TYPES, pickDocument, removeDocumentFile } from '../docs';
 import {
   Screen, Card, T, H2, KV, MoneyRow, Btn, BtnRow, ConfirmBtn, List, Empty, Pill, LinkBtn,
-  Sheet, Field, DateField, FRow, Chips, opts, toast, Row, Tile, RemoveBtn, HeaderBtn, Icon, QtyRow, WhatsAppBtn,
+  Sheet, Field, DateField, Chips, opts, toast, Row, Tile, RemoveBtn, HeaderBtn, Icon, QtyRow, WhatsAppBtn,
 } from '../components/ui';
 import { confirmationText, dutyText, openWhatsApp, reminderText } from '../share';
 import { paymentList } from '../bill';
@@ -544,10 +544,8 @@ export default function BookingDetailScreen({ navigation, route }) {
           <MoneyRow total label="Balance" value={inr(m.balance)} color={m.balance > 0 ? c.bad : c.good} />
         </Card>
         <T muted size={13}>Add any extra charges or payments on the booking first. You can reopen the booking later.</T>
-        <FRow>
-          <Field label="Bill No." value={form.billNo} onChangeText={setF('billNo')} autoCapitalize="characters" />
-          <DateField label="Bill date" value={form.billDate} onChange={setF('billDate')} />
-        </FRow>
+        <Field label="Bill No." value={form.billNo} onChangeText={setF('billNo')} autoCapitalize="characters" />
+        <DateField label="Bill date" value={form.billDate} onChange={setF('billDate')} />
         {m.balance > 0 ? (
           <View style={{ gap: 8 }}>
             <T muted size={12.5} weight="700">Balance received now?</T>

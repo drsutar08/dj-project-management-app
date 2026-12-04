@@ -149,10 +149,9 @@ export default function BookingFormScreen({ navigation, route }) {
 
   return (
     <Screen>
-      <FRow>
-        <Field label="Sl. No." value={p.serial} onChangeText={set('serial')} autoCapitalize="characters" />
-        <DateField label="Booking date" value={p.receiptDate} onChange={set('receiptDate')} />
-      </FRow>
+      {/* Stacked, not side by side: on a phone the date label and calendar button don't fit in half the width. */}
+      <Field label="Sl. No." value={p.serial} onChangeText={set('serial')} autoCapitalize="characters" />
+      <DateField label="Booking date" value={p.receiptDate} onChange={set('receiptDate')} />
       <View style={{ gap: 8 }}>
         <T muted size={12.5} weight="700">Segment</T>
         <Chips scroll options={opts(settings.segments)} value={p.segment} onChange={set('segment')} />
