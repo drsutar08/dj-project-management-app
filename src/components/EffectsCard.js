@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { View, Pressable } from 'react-native';
+import { View, Pressable, TextInput } from 'react-native';
 import { Card, T, Btn, Chips, opts, Field, Icon, RemoveBtn, FSec, toast } from './ui';
 import { useStore } from '../store';
 import { useTheme } from '../theme';
-import { EFFECT_SUGGESTIONS, SOUND_SUGGESTIONS, UNIT_CHOICES, addItemChange, removeItemChange, setUnitChange } from '../effects';
+import { EFFECT_SUGGESTIONS, SOUND_SUGGESTIONS, UNIT_CHOICES, addItemChange, removeItemChange, setUnitChange, setDefaultChange } from '../effects';
 import { withUnit } from '../utils';
 
 // One list (sound setup or effects): items with their unit and a remove button, an add box, and suggestions.
@@ -15,6 +15,7 @@ function ItemList({ list, title, suggestions }) {
   const [edit, setEdit] = useState(null); // item whose unit is being changed
   const items = settings[list] || [];
   const units = settings.itemUnits || {};
+  const defs = settings.itemDefaults || {};
   const all = [...(settings.services || []), ...(settings.soundSetup || [])].map((x) => x.toLowerCase());
   const missing = suggestions.filter((s) => !all.includes(s.toLowerCase()));
 
@@ -37,6 +38,12 @@ function ItemList({ list, title, suggestions }) {
             <View key={it}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
                 <T weight="700" style={{ flex: 1 }} numberOfLines={1}>{it}</T>
+                <TextInput
+                  defaultValue={defs[it] ? String(defs[it]) : ''}
+                  onEndEditing={(e) => saveSettings(setDefaultChange(settings, it, e.nativeEvent.text))}
+                  keyboardType="decimal-pad" placeholder="Default" placeholderTextColor={c.muted}
+                  accessibilityLabel={'Default count for ' + it}
+                  style={{ width: 70, textAlign: 'center', backgroundColor: c.surface2, color: c.fg, borderRadius: 9, paddingHorizontal: 6, paddingVertical: 5, fontSize: 13, fontWeight: '700' }} />
                 <Pressable onPress={() => setEdit(edit === it ? null : it)} accessibilityRole="button" accessibilityLabel={'Unit for ' + it}
                   style={{ backgroundColor: units[it] ? c.plumBg : c.surface2, borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5 }}>
                   <T size={12} weight="800" color={units[it] ? c.plum : c.muted}>{units[it] || 'Count'}</T>
@@ -90,7 +97,7 @@ export default function EffectsCard() {
   return (
     <Card style={{ gap: 12 }}>
       <T weight="800" size={17}>Effects & sound setup</T>
-      <T muted size={13}>These appear on every booking with a count, and print in the bill’s Description. Tap the unit to change how an item is counted, like Paper Spray in Kg.</T>
+      <T muted size={13}>These appear on every booking with a count, and print in the bill’s Description. Tap the unit to change how an item is counted, like Paper Spray in Kg. Type a Default count to pre-fill it on new bookings; you can still change it on each booking.</T>
       <ItemList list="soundSetup" title="Sound setup" suggestions={SOUND_SUGGESTIONS} />
       <ItemList list="services" title="Effects" suggestions={EFFECT_SUGGESTIONS} />
     </Card>

@@ -25,7 +25,17 @@ export function addItemChange(settings, list, name, unit) {
 export function removeItemChange(settings, list, name) {
   const units = { ...(settings.itemUnits || {}) };
   delete units[name];
-  return { [list]: (settings[list] || []).filter((x) => x !== name), itemUnits: units };
+  const defs = { ...(settings.itemDefaults || {}) };
+  delete defs[name];
+  return { [list]: (settings[list] || []).filter((x) => x !== name), itemUnits: units, itemDefaults: defs };
+}
+
+// Default count for an item, filled in on every new booking (still changeable per booking).
+export function setDefaultChange(settings, name, value) {
+  const defs = { ...(settings.itemDefaults || {}) };
+  const v = parseFloat(String(value).replace(',', '.'));
+  if (v > 0) defs[name] = v; else delete defs[name];
+  return { itemDefaults: defs };
 }
 
 export function setUnitChange(settings, name, unit) {

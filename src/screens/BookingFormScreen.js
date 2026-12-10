@@ -44,6 +44,8 @@ export default function BookingFormScreen({ navigation, route }) {
     const { sound, fx } = setupLines(base, settings);
     const qty = {};
     [...sound, ...fx].forEach((l) => { if (l.qty) qty[l.name] = l.qty; });
+    // New booking: start from the default counts saved in Settings.
+    if (!existing) Object.entries(settings.itemDefaults || {}).forEach(([k, v]) => { if (!qty[k] && Number(v) > 0) qty[k] = v; });
     // A new booking for a date: take whichever of Night / Day is still free.
     if (!existing && base.bookingDate) base.shift = freeShift(projects, base.bookingDate, '__new', base.shift);
     return { ...base, qty, age: base.age ? String(base.age) : '', altMobiles: [...(base.altMobiles || [])] };
