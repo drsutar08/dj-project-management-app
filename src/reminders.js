@@ -7,6 +7,7 @@ import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useStore } from './store';
 import { addDays, dmy, inr, projMoney, today } from './utils';
+import { BACKUP_EVERY_DAYS } from './backup';
 
 export const DEFAULT_REMIND_AT = '19:00'; // evening before
 const BALANCE_AT = '10:00'; // morning after the programme
@@ -59,7 +60,21 @@ export function plannedReminders(projects, ledger, settings, now = new Date()) {
       });
     }
   });
-  return list.sort((a, b) => a.when - b.when).slice(0, MAX_SCHEDULED);
+  const out = list.sort((a, b) => a.when - b.when).slice(0, MAX_SCHEDULED);
+  // Backup nudge: BACKUP_EVERY_DAYS after the last backup (or tomorrow morning if already overdue), only once there is data to lose.
+  if (projects.length) {
+    const last = settings.lastBackupAt ? new Date(settings.lastBackupAt) : null;
+    let when = last ? new Date(last.getTime() + BACKUP_EVERY_DAYS * 86400000) : new Date(now.getTime());
+    when = at(addDays(`${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, '0')}-${String(when.getDate()).padStart(2, '0')}`, 0), '10:00');
+    if (when <= now) when = at(addDays(today(), 1), '10:00');
+    out.push({
+      when, id: 'backup',
+      title: 'Save a backup',
+      body: last ? 'It has been ' + BACKUP_EVERY_DAYS + ' days since your last backup. Open DJ Khata and save one.' : 'You have not saved a backup yet. Open DJ Khata and save one.',
+      data: {},
+    });
+  }
+  return out;
 }
 
 export async function askPermission() {
@@ -99,7 +114,7 @@ export function ReminderScheduler() {
   const timer = useRef(null);
   // Only what affects reminders, so typing elsewhere doesn't reschedule.
   const key = JSON.stringify([
-    settings.remindersOn, settings.remindAt, settings.remindBalance,
+    settings.remindersOn, settings.remindAt, settings.remindBalance, settings.lastBackupAt,
     projects.map((p) => [p.id, p.bookingDate, p.status, p.customerName, p.startTime, p.endTime, p.shift, p.from, p.to, projMoney(p, ledger).balance]),
   ]);
   useEffect(() => {
