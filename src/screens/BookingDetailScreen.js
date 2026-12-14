@@ -6,7 +6,7 @@ import {
   Screen, Card, T, H2, KV, MoneyRow, Btn, BtnRow, ConfirmBtn, List, Empty, Pill, LinkBtn,
   Sheet, Field, DateField, Chips, opts, toast, Row, Tile, RemoveBtn, HeaderBtn, Icon, QtyRow, WhatsAppBtn,
 } from '../components/ui';
-import { confirmationText, dutyText, followUpText, openWhatsApp, reminderText } from '../share';
+import { confirmationText, dutyText, followUpText, openWhatsApp, reminderText, reviewText } from '../share';
 import { paymentList } from '../bill';
 import { useRole } from '../teamSync';
 import { LedRow, MoveRow } from '../components/rows';
@@ -222,6 +222,10 @@ export default function BookingDetailScreen({ navigation, route }) {
           <WhatsAppBtn title="Send confirmation" onPress={() => openWhatsApp(p.mobile, confirmationText(p, settings, ledger))} />
           {m.balance > 0 ? <WhatsAppBtn title="Balance reminder" onPress={() => openWhatsApp(p.mobile, reminderText(p, settings, ledger))} /> : null}
         </BtnRow>
+      ) : null}
+
+      {p.mobile && (p.status === 'done' || p.status === 'final') ? (
+        <WhatsAppBtn title="Ask for a review" onPress={() => { openWhatsApp(p.mobile, reviewText(p, settings)); patch({ reviewAskedAt: new Date().toISOString() }); }} />
       ) : null}
 
       {/* Customer details and effects */}

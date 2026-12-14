@@ -583,9 +583,10 @@ export function WhatsAppBtn({ title, onPress, compact }) {
     );
   return (
     <Pressable onPress={onPress} accessibilityRole="button"
-      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: bg, borderRadius: 16, paddingVertical: 13, paddingHorizontal: 14, opacity: pressed ? 0.8 : 1 })}>
+      style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: bg, borderRadius: 16, paddingVertical: 13, paddingHorizontal: 10, opacity: pressed ? 0.8 : 1 })}>
       <Icon name="logo-whatsapp" size={20} color={fg} />
-      <T weight="800" color={fg} style={{ textAlign: 'center' }}>{title}</T>
+      {/* One line: shrinks the text a little instead of wrapping when two buttons share a row. */}
+      <T weight="800" size={14} color={fg} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75} style={{ textAlign: 'center', flexShrink: 1 }}>{title}</T>
     </Pressable>
   );
 }

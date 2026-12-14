@@ -431,11 +431,13 @@ function ProfileSection({ navigation }) {
   const set = (k) => (v) => setF((s) => ({ ...s, [k]: v }));
   const onSave = () => {
     if (String(f.upiId || '').trim() && !isUpiId(f.upiId)) return toast('UPI ID should look like name@bank, for example yourname@okaxis.');
+    const review = String(f.reviewLink || '').trim();
+    if (review && !/^https?:\/\/\S+$/i.test(review)) return toast('The review link should start with https://, like the link from your Google Maps listing.');
     const gstin = String(f.gstin || '').trim().toUpperCase();
     if (gstin && !/^[0-9]{2}[A-Z0-9]{13}$/.test(gstin)) return toast('A GSTIN has 15 letters and numbers, like 21ABCDE1234F1Z5.');
     saveSettings({
       name: String(f.name || '').trim(), tagline: String(f.tagline || '').trim(), regNo: String(f.regNo || '').trim(), phones: String(f.phones || '').trim(), address: String(f.address || '').trim(),
-      upiId: String(f.upiId || '').trim(), upiName: String(f.upiName || '').trim(), gstin,
+      upiId: String(f.upiId || '').trim(), upiName: String(f.upiName || '').trim(), gstin, reviewLink: review,
     });
     toast('Business profile saved');
     navigation.goBack();
@@ -452,6 +454,9 @@ function ProfileSection({ navigation }) {
       <Field label="UPI ID" value={f.upiId} onChangeText={set('upiId')} placeholder="yourname@okaxis" autoCapitalize="none" />
       <Field label="Name shown in the UPI app (optional)" value={f.upiName} onChangeText={set('upiName')} placeholder="Same as business name" />
       <T muted size={12.5}>When set, every bill with a balance due shows a QR code. The customer scans it with any UPI app and the amount is filled in.</T>
+      <FSec>Customer reviews</FSec>
+      <Field label="Review link (optional)" value={f.reviewLink} onChangeText={set('reviewLink')} placeholder="https://g.page/r/…" autoCapitalize="none" keyboardType="url" />
+      <T muted size={12.5}>Your Google Maps review link. After a programme, the “Ask for a review” button on the booking sends a thank-you with this link.</T>
       <Btn title="Save business profile" onPress={onSave} />
     </Card>
   );

@@ -120,6 +120,17 @@ export function freeDatesText(free, monthName, s) {
   return lines.join('\n');
 }
 
+// After the programme: thank the customer, ask for a review (if the link is set) and for a referral.
+export function reviewText(p, s) {
+  return [
+    `Namaskar ${p.customerName || ''},`,
+    `Thank you for choosing ${s.name || 'us'} for your programme${p.bookingDate ? ' on ' + dmy(p.bookingDate) : ''}. We hope everything went well.`,
+    s.reviewLink ? '\nIf you liked our service, a short review would help us a lot:\n' + s.reviewLink : null,
+    '\nIf your friends or family have a function coming up, please do recommend us. Thank you.',
+    sign(s),
+  ].filter((x) => x !== null).join('\n');
+}
+
 export function followUpText(p, s) {
   return [
     `Namaskar ${p.customerName || ''},`,
