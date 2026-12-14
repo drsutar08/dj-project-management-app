@@ -3,7 +3,7 @@ import { isLive } from '../utils';
 import { Alert, View } from 'react-native';
 import { Screen, Card, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, QtyRow, YesNoRow, Icon, LinkBtn, RemoveBtn, toast } from '../components/ui';
 import { Pressable } from 'react-native';
-import { UNIT_CHOICES, addItemChange, makePackage, savePackageChange, removePackageChange } from '../effects';
+import { UNIT_CHOICES, addItemChange, makePackage, savePackageChange, removePackageChange, splitPackage } from '../effects';
 import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
 import { clashesFor, itemAvail, qtyOf, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, uid, withUnit, YESNO } from '../utils';
@@ -95,8 +95,9 @@ export default function BookingFormScreen({ navigation, route }) {
   const packages = settings.packages || [];
   const [pkgName, setPkgName] = useState(null); // null = closed, string = naming a new package
   const applyPackage = (pk) => {
-    setP((s) => ({ ...s, qty: { ...pk.qty }, total: pk.total ? String(pk.total) : s.total }));
-    toast('Applied ' + pk.name);
+    const { qty, missing } = splitPackage(settings, pk);
+    setP((s) => ({ ...s, qty, total: pk.total ? String(pk.total) : s.total }));
+    toast(missing.length ? 'Applied ' + pk.name + '. Skipped ' + missing.join(', ') + ' (no longer in your lists).' : 'Applied ' + pk.name);
   };
   const savePackage = () => {
     const pk = makePackage(pkgName, p.qty, p.total);
@@ -158,11 +159,19 @@ export default function BookingFormScreen({ navigation, route }) {
   const setStatus = (v) => setP((s) => ({ ...s, status: v, serial: v === 'enquiry' ? '' : s.serial || newSerial }));
   const credits = useCredits();
   const [saving, setSaving] = useState(false);
-  const onSave = async () => {
+  const onSave = async (confirmed) => {
     if (saving) return;
     if (!p.customerName.trim()) return Alert.alert('Customer name needed', 'Enter the customer’s name.');
     if (!isEnq && !p.bookingDate) return Alert.alert('Programme date needed', 'Enter the programme date, like 15.2.2027.');
     if (!isEnq && !(n(p.total) > 0)) return Alert.alert('Amount needed', 'Enter the total amount.');
+    // Converting an enquiry: check the date and the gear first, before a credit is used.
+    if (converting && confirmed !== true && (clashes.length || lowStock.length)) {
+      const why = [
+        clashes.length ? 'Already booked on ' + dmy(p.bookingDate) + ': ' + clashes.map((x) => x.customerName || 'Sl. ' + x.serial).join(', ') + '.' : '',
+        lowStock.length ? 'Not enough stock: ' + lowStock.map((x) => x.name + ' (need ' + x.want + ', ' + x.free + ' free)').join(', ') + '.' : '',
+      ].filter(Boolean).join('\n');
+      return Alert.alert('Check before converting', why, [{ text: 'Go back', style: 'cancel' }, { text: 'Convert anyway', onPress: () => onSave(true) }]);
+    }
     // Keep only counts above zero; "services" stays the list of included items for older screens.
     const qty = {};
     Object.entries(p.qty || {}).forEach(([k, v]) => { if (n(v) > 0) qty[k] = n(v); });
@@ -300,7 +309,7 @@ export default function BookingFormScreen({ navigation, route }) {
             <Pressable onPress={() => applyPackage(pk)} accessibilityRole="button" accessibilityLabel={'Apply package ' + pk.name}
               style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}>
               <T weight="800" numberOfLines={1}>{pk.name}</T>
-              <T muted size={12.5} numberOfLines={1}>{Object.keys(pk.qty).length + ' items'}{pk.total ? ' · ' + inr(pk.total) : ''}</T>
+              <T muted size={12.5} numberOfLines={1}>{Object.keys(pk.qty).length + ' items'}{pk.total ? ' · ' + inr(pk.total) : ''}{splitPackage(settings, pk).missing.length ? ' · ' + splitPackage(settings, pk).missing.length + ' missing' : ''}</T>
             </Pressable>
             <Btn variant="secondary" title="Apply" onPress={() => applyPackage(pk)} />
             <RemoveBtn label={'Delete package ' + pk.name} onPress={() => { saveSettings(removePackageChange(settings, pk.id)); toast('Deleted ' + pk.name); }} />
@@ -347,7 +356,7 @@ export default function BookingFormScreen({ navigation, route }) {
       <T muted size={13}>Balance: {inr(n(p.total) - n(p.advance))}</T>
       <Field label="Notes" value={p.notes} onChangeText={set('notes')} multiline />
 
-      <Btn title={isEnq ? 'Save enquiry' : converting ? (saving ? 'Saving…' : 'Convert to booking') : existing ? 'Save changes' : saving ? 'Saving…' : 'Save booking'} onPress={onSave} disabled={saving} />
+      <Btn title={isEnq ? 'Save enquiry' : converting ? (saving ? 'Saving…' : 'Convert to booking') : existing ? 'Save changes' : saving ? 'Saving…' : 'Save booking'} onPress={() => onSave()} disabled={saving} />
       {(!existing || converting) && !isEnq && credits ? (
         <T muted size={12.5} style={{ textAlign: 'center' }}>{'Uses 1 booking credit · ' + Math.max(0, credits.credits) + ' left'}</T>
       ) : null}

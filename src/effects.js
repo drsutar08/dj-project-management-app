@@ -64,3 +64,18 @@ export function savePackageChange(settings, pkg) {
 }
 
 export const removePackageChange = (settings, id) => ({ packages: (settings.packages || []).filter((x) => x.id !== id) });
+
+// A package can name items that were later deleted or renamed in Settings. Splits it into the counts that still
+// match an item in the lists, and the names that no longer do.
+export function splitPackage(settings, pkg) {
+  const known = new Set([...(settings.soundSetup || []), ...(settings.services || [])].map((x) => clean(x).toLowerCase()));
+  const nameOf = {};
+  [...(settings.soundSetup || []), ...(settings.services || [])].forEach((x) => { nameOf[clean(x).toLowerCase()] = x; });
+  const qty = {};
+  const missing = [];
+  Object.entries(pkg.qty || {}).forEach(([k, v]) => {
+    const key = clean(k).toLowerCase();
+    if (known.has(key)) qty[nameOf[key]] = v; else missing.push(k);
+  });
+  return { qty, missing };
+}

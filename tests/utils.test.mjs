@@ -147,3 +147,13 @@ test('freeDates: groups days by which slots are free, skips past days, ignores e
   assert.equal(f.both.includes(5), false); // fully booked
   assert.ok(f.both.includes(6) && f.both.includes(7));
 });
+
+import { splitPackage } from '../src/effects.js';
+
+test('splitPackage: keeps items still in the lists (any case) and reports deleted ones', () => {
+  const settings = { soundSetup: ['Line array'], services: ['Smoke', 'CO₂'] };
+  const pk = { qty: { 'line array': 2, Smoke: 1, Laser: 3 } };
+  const r = splitPackage(settings, pk);
+  assert.deepEqual(r.qty, { 'Line array': 2, Smoke: 1 });
+  assert.deepEqual(r.missing, ['Laser']);
+});
