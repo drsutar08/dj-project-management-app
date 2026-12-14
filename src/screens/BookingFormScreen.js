@@ -1,11 +1,11 @@
 import React, { useLayoutEffect, useState } from 'react';
 import { Alert, View } from 'react-native';
-import { Screen, Card, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, QtyRow, Icon, LinkBtn, RemoveBtn, toast } from '../components/ui';
+import { Screen, Card, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, QtyRow, YesNoRow, Icon, LinkBtn, RemoveBtn, toast } from '../components/ui';
 import { Pressable } from 'react-native';
 import { UNIT_CHOICES, addItemChange } from '../effects';
 import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
-import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, uid, withUnit } from '../utils';
+import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, uid, withUnit, YESNO } from '../utils';
 import { useTheme } from '../theme';
 import { useRole } from '../teamSync';
 import { refundBookingCredit, useBookingCredit, useCredits } from '../saas';
@@ -242,13 +242,13 @@ export default function BookingFormScreen({ navigation, route }) {
 
       <FSec>Sound setup</FSec>
       <Card style={{ paddingVertical: 8 }}>
-        {sound.map((l) => <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />)}
+        {sound.map((l) => (l.unit === YESNO ? <YesNoRow key={l.name} label={l.name} value={p.qty[l.name] || 0} onChange={setQty(l.name)} /> : <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />))}
         {addBox('soundSetup', 'sound item')}
       </Card>
 
       <FSec>Effects</FSec>
       <Card style={{ paddingVertical: 8 }}>
-        {fx.map((l) => <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />)}
+        {fx.map((l) => (l.unit === YESNO ? <YesNoRow key={l.name} label={l.name} value={p.qty[l.name] || 0} onChange={setQty(l.name)} /> : <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />))}
         {addBox('services', 'effect')}
       </Card>
       <T muted size={12.5} style={{ marginTop: -8 }}>Set how many of each go to the programme. 0 means not included. Both lists print on the bill.</T>

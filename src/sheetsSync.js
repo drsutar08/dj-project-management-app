@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useStore } from './store';
 import { paymentList } from './bill';
-import { allMobiles, bookingPL, customersOf, dayName, empMoney, n, projMoney, qtyLabel, setupLines, withUnit } from './utils';
+import { allMobiles, bookingPL, customersOf, dayName, empMoney, n, projMoney, qtyLabel, setupLines, withUnit, YESNO } from './utils';
 
 const AUTO_DELAY_MS = 30 * 1000; // wait for a pause in changes before syncing
 const ORDER = ['Summary', 'Bookings', 'Payments', 'Expenses', 'Customers', 'Staff', 'Staff ledger', 'Stock', 'Stock history'];
@@ -40,7 +40,7 @@ export function buildSheets(state) {
     const m = projMoney(p, ledger);
     const pl = bookingPL(p, d);
     const { sound, fx } = setupLines(p, settings);
-    const list = (ls) => ls.filter((l) => l.qty).map((l) => withUnit(l.name, l.unit) + ' ×' + qtyLabel(l.qty)).join(', ');
+    const list = (ls) => ls.filter((l) => l.qty).map((l) => (l.unit === YESNO ? l.name : withUnit(l.name, l.unit) + ' ×' + qtyLabel(l.qty))).join(', ');
     bookings.push([
       txt(p.serial), isoOrBlank(p.receiptDate), isoOrBlank(p.bookingDate), dayName(p.bookingDate), p.shift || '', p.startTime || '', p.endTime || '', p.status || 'booked',
       p.customerName || '', p.age || '', p.fatherName || '', txt(p.mobile), txt((p.altMobiles || []).join(', ')), txt(p.aadhaar), p.pan || '', p.address || '', p.from || '', p.to || '',

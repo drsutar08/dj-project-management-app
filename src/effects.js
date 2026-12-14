@@ -5,7 +5,7 @@ export const EFFECT_SUGGESTIONS = [
   'Mirror ball', 'LED wall', 'Pixel bar', 'Hazer', 'Dry ice / low fog', 'Snow machine', 'Flame machine',
 ];
 export const SOUND_SUGGESTIONS = ['Sound Bass', 'Sound Top', 'HF', 'Unit', 'Line array', 'Monitor', 'Mixer', 'Wireless mic', 'Amplifier', 'Generator'];
-export const UNIT_CHOICES = [['', 'Count'], ['Kg', 'Kg'], ['Litre', 'Litre'], ['Bottle', 'Bottle'], ['Cylinder', 'Cylinder'], ['Box', 'Box'], ['Hour', 'Hour']];
+export const UNIT_CHOICES = [['', 'Count'], ['Kg', 'Kg'], ['Litre', 'Litre'], ['Bottle', 'Bottle'], ['Cylinder', 'Cylinder'], ['Box', 'Box'], ['Hour', 'Hour'], ['Yes/No', 'Yes / No']];
 
 const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
 const same = (a, b) => clean(a).toLowerCase() === clean(b).toLowerCase();

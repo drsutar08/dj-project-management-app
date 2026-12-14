@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  View, Text, Pressable, TextInput, ScrollView, StyleSheet, Modal, KeyboardAvoidingView, Platform,
+  View, Text, Pressable, TextInput, ScrollView, StyleSheet, Modal, KeyboardAvoidingView, Platform, Switch,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -277,6 +277,19 @@ export function QtyRow({ label, value, onChange, unit, step = 1 }) {
         </T>
       </View>
       {btn('add', 1, 'More', false)}
+    </View>
+  );
+}
+
+// One line with a name and a Yes / No switch (stored as 1 / 0).
+export function YesNoRow({ label, value, onChange }) {
+  const c = useTheme();
+  const on = Number(value) > 0;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 }}>
+      <T weight={on ? '800' : '600'} color={on ? c.fg : c.muted} style={{ flex: 1 }}>{label}</T>
+      <T size={13} weight="800" color={on ? c.accent : c.muted}>{on ? 'Yes' : 'No'}</T>
+      <Switch value={on} onValueChange={(v) => onChange(v ? 1 : 0)} accessibilityLabel={label} trackColor={{ true: c.accent }} />
     </View>
   );
 }

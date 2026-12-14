@@ -1,4 +1,4 @@
-import { aadhaarForBill, allMobiles, dayName, dmy, inr, n, projMoney, qtyLabel, setupLines, withUnit } from './utils';
+import { aadhaarForBill, allMobiles, dayName, dmy, inr, n, projMoney, qtyLabel, qtyShow, setupLines, withUnit, YESNO } from './utils';
 import { qrSvg, showUpi, upiLink } from './upi';
 import { APP_LOGO } from './appLogo';
 
@@ -195,7 +195,7 @@ function descHTML(p, s) {
   const { sound, fx } = setupLines(p, s);
   const soundOn = sound.filter((l) => l.qty);
   if (!soundOn.length && !fx.length) return '';
-  const cell = ({ name, qty, unit }) => `<div class="c${qty ? '' : ' off'}">${qty ? ICON.check : ICON.cross}<span>${esc(withUnit(name, unit))}</span><b>${qty ? esc(qtyLabel(qty)) : '—'}</b></div>`;
+  const cell = ({ name, qty, unit }) => `<div class="c${qty ? '' : ' off'}">${qty ? ICON.check : ICON.cross}<span>${esc(withUnit(name, unit))}</span><b>${qty ? esc(qtyShow(qty, unit)) : '—'}</b></div>`;
   const group = (title, list) => (list.length ? `<h5>${title}</h5><div class="g">${list.map(cell).join('')}</div>` : '');
   return `<h3>DESCRIPTION</h3><div class="desc">${group('Sound setup', soundOn)}${group('Effects', fx)}</div>`;
 }
@@ -285,7 +285,7 @@ export function billText(p, s, ledger) {
     `Programme: ${dmy(p.bookingDate)}${dayName(p.bookingDate) ? ' ' + dayName(p.bookingDate) : ''} ${[p.startTime, p.endTime].filter(Boolean).join('–')}${p.shift ? ' (' + p.shift + ')' : ''}`,
     p.programmeType ? `Type: ${p.programmeType}` : null,
     `Place: ${[p.from, p.to].filter(Boolean).join(' to ')}`,
-    (() => { const { sound, fx } = setupLines(p, s); const on = [...sound, ...fx].filter((l) => l.qty); return `Setup: ${on.map((l) => (l.unit || l.qty > 1 ? withUnit(l.name, l.unit) + ' ×' + qtyLabel(l.qty) : l.name)).join(', ') || '–'}`; })(),
+    (() => { const { sound, fx } = setupLines(p, s); const on = [...sound, ...fx].filter((l) => l.qty); return `Setup: ${on.map((l) => (l.unit === YESNO || !(l.unit || l.qty > 1) ? l.name : withUnit(l.name, l.unit) + ' ×' + qtyLabel(l.qty))).join(', ') || '–'}`; })(),
     '',
     `Total: ${inr(m.total)}`,
   ];

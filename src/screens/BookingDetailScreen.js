@@ -13,7 +13,7 @@ import { LedRow, MoveRow } from '../components/rows';
 import { useStore, useSorted } from '../store';
 import { useTheme, shadow } from '../theme';
 import { MODES, STATUSES } from '../defaults';
-import { allMobiles, bookingPL, dayName, setupLines, qtyLabel, withUnit, dmy, dparts, initials, inr, itemAvail, maskId, n, projMoney, qtyTxt, signed, today } from '../utils';
+import { allMobiles, bookingPL, dayName, setupLines, qtyLabel, withUnit, YESNO, dmy, dparts, initials, inr, itemAvail, maskId, n, projMoney, qtyTxt, signed, today } from '../utils';
 
 export default function BookingDetailScreen({ navigation, route }) {
   const c = useTheme();
@@ -247,7 +247,7 @@ export default function BookingDetailScreen({ navigation, route }) {
                   <View key={name} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: qty ? c.plumBg : c.surface2, borderRadius: 99, paddingHorizontal: 11, paddingVertical: 6 }}>
                     <Icon name={qty ? 'checkmark' : 'close'} size={14} color={qty ? c.accent : c.muted} />
                     <T size={12.5} weight="700" color={qty ? c.plum : c.muted}>{withUnit(name, unit)}</T>
-                    {qty && (qty !== 1 || unit) ? <T size={12.5} weight="800" color={c.accent}>× {qtyLabel(qty)}</T> : null}
+                    {qty && (qty !== 1 || (unit && unit !== YESNO)) ? <T size={12.5} weight="800" color={c.accent}>× {qtyLabel(qty)}</T> : null}
                   </View>
                 ))}
               </View>

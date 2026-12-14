@@ -205,9 +205,12 @@ export function setupLines(p, settings) {
 }
 
 // Item name with its unit, e.g. "Paper Spray (Kg)". Items without a unit are counted in pieces.
-export const withUnit = (name, unit) => (unit ? name + ' (' + unit + ')' : name);
+export const YESNO = 'Yes/No'; // unit for items that are just on / off (like a side display)
+export const withUnit = (name, unit) => (unit && unit !== YESNO ? name + ' (' + unit + ')' : name);
 // The count as shown: "5", "2.5".
 export const qtyLabel = (qty) => String(Math.round(n(qty) * 100) / 100);
+// The count as shown, or "Yes" for a Yes/No item.
+export const qtyShow = (qty, unit) => (unit === YESNO ? 'Yes' : qtyLabel(qty));
 
 // Settings text "Paper Spray = kg" (one per line) <-> { 'Paper Spray': 'kg' }
 export const unitsToText = (m) => Object.entries(m || {}).map(([k, v]) => k + ' = ' + v).join('\n');

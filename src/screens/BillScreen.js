@@ -7,7 +7,7 @@ import { printHtml, sharePdf, shareText } from '../share';
 import { showUpi, upiLink } from '../upi';
 import { useStore } from '../store';
 import { billHTML, billText, billPalette, DOC } from '../bill';
-import { aadhaarForBill, allMobiles, dayName, dmy, inr, n, projMoney, qtyLabel, setupLines, withUnit } from '../utils';
+import { aadhaarForBill, allMobiles, dayName, dmy, inr, n, projMoney, qtyLabel, qtyShow, setupLines, withUnit } from '../utils';
 
 // The receipt is a paper document: it keeps the same white look in light and dark mode,
 // and matches the PDF made by billHTML() in src/bill.js.
@@ -37,7 +37,7 @@ function SetupRow({ name, qty, unit, D, last }) {
     <View style={[s.setRow, { borderBottomColor: D.line }, last && { borderBottomWidth: 0 }]}>
       <Icon name={qty ? 'checkmark' : 'close'} size={15} color={qty ? DOC.good : '#b9b6cc'} />
       <Text style={[s.setName, !qty && { color: '#b9b6cc' }]} numberOfLines={2}>{withUnit(name, unit)}</Text>
-      <Text style={[s.setQty, { color: qty ? D.deep : '#b9b6cc' }]}>{qty ? qtyLabel(qty) : '—'}</Text>
+      <Text style={[s.setQty, { color: qty ? D.deep : '#b9b6cc' }]}>{qty ? qtyShow(qty, unit) : '—'}</Text>
     </View>
   );
 }
