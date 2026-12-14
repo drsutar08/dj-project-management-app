@@ -6,7 +6,7 @@ import {
   Screen, Card, T, H2, KV, MoneyRow, Btn, BtnRow, ConfirmBtn, List, Empty, Pill, LinkBtn,
   Sheet, Field, DateField, Chips, opts, toast, Row, Tile, RemoveBtn, HeaderBtn, Icon, QtyRow, WhatsAppBtn,
 } from '../components/ui';
-import { confirmationText, dutyText, openWhatsApp, reminderText } from '../share';
+import { confirmationText, dutyText, followUpText, openWhatsApp, reminderText } from '../share';
 import { paymentList } from '../bill';
 import { useRole } from '../teamSync';
 import { LedRow, MoveRow } from '../components/rows';
@@ -36,6 +36,7 @@ export default function BookingDetailScreen({ navigation, route }) {
 
   if (!p) return <Screen><Empty title="Booking not found" text="It may have been deleted." /></Screen>;
 
+  const isEnq = p.status === 'enquiry';
   const m = projMoney(p, ledger);
   const st = STATUSES[p.status || 'booked'] || STATUSES.booked;
   const dp = dparts(p.bookingDate);
@@ -216,7 +217,7 @@ export default function BookingDetailScreen({ navigation, route }) {
         </View>
       </View>
 
-      {p.mobile ? (
+      {p.mobile && !isEnq ? (
         <BtnRow>
           <WhatsAppBtn title="Send confirmation" onPress={() => openWhatsApp(p.mobile, confirmationText(p, settings, ledger))} />
           {m.balance > 0 ? <WhatsAppBtn title="Balance reminder" onPress={() => openWhatsApp(p.mobile, reminderText(p, settings, ledger))} /> : null}
@@ -435,7 +436,19 @@ export default function BookingDetailScreen({ navigation, route }) {
       </View>
       )}
 
-      <View style={{ gap: 10 }}>
+      {isEnq ? (
+        <Card style={{ gap: 10 }}>
+          <T weight="800" size={16}>Enquiry</T>
+          <T muted size={13}>{p.followUp ? 'Follow up on ' + dmy(p.followUp) + '. ' : ''}Nothing is booked yet: this date is not blocked and no credit is used. Convert it when the customer confirms.</T>
+          <Btn title="Convert to booking" onPress={() => navigation.navigate('BookingForm', { id: p.id, convert: true })} />
+          <BtnRow>
+            {p.mobile ? <WhatsAppBtn title="Follow up on WhatsApp" onPress={() => openWhatsApp(p.mobile, followUpText(p, settings))} /> : null}
+            <ConfirmBtn title="Mark as lost" confirmTitle="Tap again to mark lost" onConfirm={() => { patch({ status: 'cancel', wasEnquiry: true }, 'Marked as lost'); }} />
+          </BtnRow>
+        </Card>
+      ) : null}
+
+      <View style={{ gap: 10, display: isEnq ? 'none' : 'flex' }}>
         {p.status === 'final' ? (
           <Btn title={'View bill No. ' + (p.billNo || p.serial)} onPress={() => navigation.navigate('Bill', { id: p.id })} />
         ) : (
@@ -448,7 +461,7 @@ export default function BookingDetailScreen({ navigation, route }) {
           {p.status === 'booked' ? <Btn variant="secondary" title="Mark programme done" onPress={() => patch({ status: 'done' }, 'Marked as done')} /> : null}
           {p.status !== 'cancel'
             ? <ConfirmBtn title="Cancel booking" confirmTitle="Tap again to cancel" onConfirm={() => patch({ status: 'cancel' }, 'Booking cancelled')} />
-            : <Btn variant="secondary" title="Restore booking" onPress={() => patch({ status: 'booked' }, 'Booking restored')} />}
+            : <Btn variant="secondary" title="Restore booking" onPress={() => patch({ status: p.wasEnquiry ? 'enquiry' : 'booked' }, p.wasEnquiry ? 'Enquiry restored' : 'Booking restored')} />}
         </BtnRow>
       </View>
 

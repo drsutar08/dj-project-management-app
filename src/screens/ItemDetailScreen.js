@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useState } from 'react';
+import { isLive } from '../utils';
 import { View } from 'react-native';
 import { Screen, Card, T, H2, KV, Btn, BtnRow, List, Empty, LinkBtn, Pill, Sheet, Field, DateField, Chips, opts, toast, HeaderBtn } from '../components/ui';
 import { MoveRow, ProjRow } from '../components/rows';
@@ -36,7 +37,7 @@ export default function ItemDetailScreen({ navigation, route }) {
   const hist = moves.filter((m) => m.itemId === it.id);
   const td = today();
   const upcoming = consumable ? [] : projects.filter((p) => p.status === 'booked' && String(p.bookingDate) >= td && (p.gear || []).some((g) => g.itemId === it.id));
-  const recentProj = projects.filter((p) => p.status !== 'cancel').slice().reverse().slice(0, 20);
+  const recentProj = projects.filter((p) => isLive(p)).slice().reverse().slice(0, 20);
 
   const open = (type) => {
     setF({ type, qty: type === 'adjust' ? String(qty) : type === 'fixed' ? String(repair || '') : '', date: today(), note: '', cost: it.cost ? String(it.cost) : '', projectId: '' });

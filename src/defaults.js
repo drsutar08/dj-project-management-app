@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
 };
 
 export const STATUSES = {
+  enquiry: { label: 'Enquiry', tone: 'warn' },
   booked: { label: 'Booked', tone: 'plum' },
   done: { label: 'Programme done', tone: 'warn' },
   final: { label: 'Billed', tone: 'good' },

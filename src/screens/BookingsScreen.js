@@ -1,4 +1,5 @@
-import React, { useLayoutEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useState } from 'react';
+import { isLive } from '../utils';
 import { TextInput, View, Pressable } from 'react-native';
 import { Screen, List, Empty, Chips, LinkBtn, HeaderBtn, Icon, T } from '../components/ui';
 import { ProjRow } from '../components/rows';
@@ -8,6 +9,7 @@ import { clashesFor, projMoney, today } from '../utils';
 
 const FILTERS = [
   { value: 'upcoming', label: 'Upcoming' },
+  { value: 'enquiry', label: 'Enquiries' },
   { value: 'due', label: 'Balance due' },
   { value: 'done', label: 'Done' },
   { value: 'final', label: 'Billed' },
@@ -15,12 +17,14 @@ const FILTERS = [
   { value: 'all', label: 'All' },
 ];
 
-export default function BookingsScreen({ navigation }) {
+export default function BookingsScreen({ navigation, route }) {
   const c = useTheme();
   const { ledger } = useStore();
   const { projects } = useSorted();
-  const [f, setF] = useState('upcoming');
+  const [f, setF] = useState(route && route.params && route.params.filter ? route.params.filter : 'upcoming');
   const [q, setQ] = useState('');
+  // Opened from Home's "All enquiries" link.
+  useEffect(() => { if (route && route.params && route.params.filter) setF(route.params.filter); }, [route && route.params && route.params.filter]);
 
   useLayoutEffect(() => {
     navigation.setOptions({ headerRight: () => <HeaderBtn title="+ New" onPress={() => navigation.navigate('BookingForm')} /> });
@@ -30,14 +34,14 @@ export default function BookingsScreen({ navigation }) {
   let list = projects.filter((p) =>
     f === 'all' ? true
       : f === 'upcoming' ? p.status === 'booked' && String(p.bookingDate) >= td
-      : f === 'due' ? p.status !== 'cancel' && projMoney(p, ledger).balance > 0
+      : f === 'due' ? isLive(p) && projMoney(p, ledger).balance > 0
       : p.status === f
   );
   if (f === 'all' || f === 'final') list = [...list].reverse();
   const qq = q.trim().toLowerCase();
   if (qq) list = list.filter((p) => [p.customerName, p.mobile, p.from, p.to, p.serial, p.fatherName].join(' ').toLowerCase().includes(qq));
 
-  const clashCount = projects.filter((p) => p.status !== 'cancel' && String(p.bookingDate) >= td && clashesFor(projects, p).length).length;
+  const clashCount = projects.filter((p) => isLive(p) && String(p.bookingDate) >= td && clashesFor(projects, p).length).length;
   const Shortcut = ({ icon, label, sub, onPress, warn }) => (
     <Pressable
       onPress={onPress}

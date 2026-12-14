@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useState } from 'react';
+import { isLive } from '../utils';
 import { View } from 'react-native';
 import { Screen, Field, DateField, FRow, Chips, opts, Btn, T, Empty, Card, MoneyRow, toast } from '../components/ui';
 import { useTheme } from '../theme';
@@ -54,7 +55,7 @@ export default function LedgerFormScreen({ navigation, route }) {
     });
 
   const projOpts = [['', 'None']].concat(
-    projects.filter((p) => p.status !== 'cancel').slice().reverse().slice(0, 30).map((p) => [p.id, dmy(p.bookingDate) + ' · ' + p.customerName])
+    projects.filter((p) => isLive(p)).slice().reverse().slice(0, 30).map((p) => [p.id, dmy(p.bookingDate) + ' · ' + p.customerName])
   );
 
   const onSave = () => {

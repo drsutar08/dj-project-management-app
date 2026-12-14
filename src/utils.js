@@ -105,10 +105,12 @@ export const isReadyToBill = (p) =>
 export function itemAvail(it, projects, date, exceptProjectId) {
   const qty = n(it.qty), repair = n(it.repair);
   const booked = it.kind === 'consumable' ? 0 : (projects || [])
-    .filter((p) => p.id !== exceptProjectId && p.status !== 'cancel' && p.status !== 'final' && date && p.bookingDate === date)
+    .filter((p) => p.id !== exceptProjectId && isLive(p) && p.status !== 'final' && date && p.bookingDate === date)
     .reduce((a, p) => a + (p.gear || []).filter((g) => g.itemId === it.id).reduce((b, g) => b + n(g.qty), 0), 0);
   return { qty, repair, booked, free: qty - repair - booked };
 }
+// A real booking: not an enquiry (still being talked about) and not cancelled.
+export const isLive = (p) => !!p && p.status !== 'cancel' && p.status !== 'enquiry';
 export const isLow = (it) => n(it.minQty) > 0 && n(it.qty) - n(it.repair) <= n(it.minQty);
 export const qtyTxt = (q, unit) => (n(q) < 0 ? '-' : '') + group(Math.abs(n(q))) + (unit ? ' ' + unit : '');
 
@@ -239,7 +241,7 @@ export const aadhaarForBill = (v, settings) => {
 export function clashesFor(projects, p) {
   if (!p || !p.bookingDate) return [];
   return (projects || []).filter(
-    (x) => x.id !== p.id && x.status !== 'cancel' && x.bookingDate === p.bookingDate && (!x.shift || !p.shift || x.shift === p.shift)
+    (x) => x.id !== p.id && isLive(x) && x.bookingDate === p.bookingDate && (!x.shift || !p.shift || x.shift === p.shift)
   );
 }
 
@@ -262,7 +264,7 @@ export function customersOf(projects, ledger) {
       // Latest booking wins for the details, but never blanks out something known.
       ['customerName', 'fatherName', 'mobile', 'address', 'aadhaar', 'pan', 'age'].forEach((f) => { if (p[f]) c[f] = p[f]; });
       c.bookings.push(p);
-      if (p.status !== 'cancel') {
+      if (isLive(p)) {
         const m = projMoney(p, ledger);
         c.spent += m.net;
         c.paid += m.paid;
@@ -278,11 +280,26 @@ export function slotsOn(projects, date, exceptId) {
   const s = { Day: [], Night: [] };
   if (!date) return s;
   (projects || []).forEach((x) => {
-    if (x.id === exceptId || x.status === 'cancel' || x.bookingDate !== date) return;
+    if (x.id === exceptId || !isLive(x) || x.bookingDate !== date) return;
     if (x.shift === 'Day' || !x.shift) s.Day.push(x);
     if (x.shift === 'Night' || !x.shift) s.Night.push(x);
   });
   return s;
+}
+
+// Free Day / Night slots for each day of a month (ym = "YYYY-MM"), from `fromDate` on (past days are left out).
+// Returns { both: [day numbers], day: [...], night: [...] }: free for Day and Night, Day only, Night only.
+export function freeDates(projects, ym, fromDate) {
+  const [y, m] = ym.split('-').map(Number);
+  const out = { both: [], day: [], night: [] };
+  for (let d = 1; d <= daysInMonth(y, m); d++) {
+    const date = `${ym}-${String(d).padStart(2, '0')}`;
+    if (fromDate && date < fromDate) continue;
+    const s = slotsOn(projects, date);
+    const dayFree = !s.Day.length, nightFree = !s.Night.length;
+    if (dayFree && nightFree) out.both.push(d); else if (dayFree) out.day.push(d); else if (nightFree) out.night.push(d);
+  }
+  return out;
 }
 
 // All contact numbers on a booking: the main mobile first, then any others.

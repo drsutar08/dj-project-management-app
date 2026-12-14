@@ -108,6 +108,27 @@ export function confirmationText(p, s, ledger) {
   ].filter((x) => x !== null).join('\n');
 }
 
+// Free dates of a month for a customer who asks "is the date free?". Only dates, never other customers' names.
+export function freeDatesText(free, monthName, s) {
+  const list = (a) => a.join(', ');
+  const lines = [`Namaskar, our free dates in ${monthName}:`, ''];
+  if (free.both.length) lines.push('Day & Night free: ' + list(free.both));
+  if (free.night.length) lines.push('Night only: ' + list(free.night));
+  if (free.day.length) lines.push('Day only: ' + list(free.day));
+  if (!free.both.length && !free.night.length && !free.day.length) lines.push('No free dates this month.');
+  lines.push('', 'Please confirm your date soon, as dates fill up quickly.', sign(s));
+  return lines.join('\n');
+}
+
+export function followUpText(p, s) {
+  return [
+    `Namaskar ${p.customerName || ''},`,
+    `This is ${s.name || 'us'}. You enquired about our service${p.bookingDate ? ' for ' + dmy(p.bookingDate) : ''}.`,
+    'Are you still interested? Please let us know so we can keep the date for you.',
+    sign(s),
+  ].join('\n');
+}
+
 export function reminderText(p, s, ledger) {
   const m = projMoney(p, ledger);
   return [

@@ -1,6 +1,7 @@
 // Sends all the app's data to the user's Google Sheet (one direction: app → sheet).
 // Each sync rewrites every tab with the current data, so the sheet always matches the app.
 import { useEffect, useMemo, useRef } from 'react';
+import { isLive } from './utils';
 import { useStore } from './store';
 import { paymentList } from './bill';
 import { allMobiles, bookingPL, customersOf, dayName, empMoney, n, projMoney, qtyLabel, setupLines, withUnit, YESNO } from './utils';
@@ -87,7 +88,7 @@ export function buildSheets(state) {
     history.push([isoOrBlank(mv.date), item(mv.itemId).name || 'Removed item', TYPES[mv.type] || mv.type, num(mv.qty), p ? txt(p.serial) : '', num(mv.cost), mv.note || '']);
   });
 
-  const due = projects.filter((p) => p.status !== 'cancel').reduce((a, p) => a + Math.max(0, projMoney(p, ledger).balance), 0);
+  const due = projects.filter((p) => isLive(p)).reduce((a, p) => a + Math.max(0, projMoney(p, ledger).balance), 0);
   const summary = [
     ['DJ Khata', 'Data from the app'],
     ['Business', settings.name || ''],

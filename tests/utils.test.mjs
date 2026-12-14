@@ -94,3 +94,56 @@ test('setup counts and units', () => {
   assert.equal(withUnit('Paper Spray', 'Kg'), 'Paper Spray (Kg)');
   assert.equal(withUnit('Side display', YESNO), 'Side display');
 });
+
+import { makePackage, savePackageChange, removePackageChange } from '../src/effects.js';
+
+test('packages: keep only counts above zero, need a name and something to save', () => {
+  const p = makePackage('  Wedding   Night ', { Sharpy: 2, Smoke: 0, Fog: '1,5' }, '25,000');
+  assert.equal(p.name, 'Wedding Night');
+  assert.deepEqual(p.qty, { Sharpy: 2, Fog: 1.5 });
+  assert.equal(p.total, 25000);
+  assert.equal(makePackage('', { Sharpy: 1 }, 100), null);
+  assert.equal(makePackage('Empty', { Sharpy: 0 }, 100), null);
+});
+
+test('packages: saving the same name again updates it, remove deletes it', () => {
+  const a = makePackage('Basic', { Sharpy: 1 }, 5000);
+  const s1 = { packages: savePackageChange({}, a).packages };
+  const b = makePackage('basic', { Sharpy: 3 }, 9000);
+  const s2 = { packages: savePackageChange(s1, b).packages };
+  assert.equal(s2.packages.length, 1);
+  assert.equal(s2.packages[0].id, a.id);
+  assert.equal(s2.packages[0].total, 9000);
+  assert.deepEqual(removePackageChange(s2, a.id).packages, []);
+});
+
+import { isLive } from '../src/utils.js';
+
+test('enquiries are not real bookings: they never clash, block slots, or use stock', () => {
+  const enq = { id: 'e', status: 'enquiry', bookingDate: '2027-02-15', shift: 'Night', gear: [{ itemId: 'i1', qty: 9 }] };
+  assert.equal(isLive(enq), false);
+  assert.equal(isLive({ status: 'cancel' }), false);
+  assert.equal(isLive({ status: 'booked' }), true);
+  assert.deepEqual(clashesFor([enq], { id: 'new', bookingDate: '2027-02-15', shift: 'Night' }), []);
+  assert.equal(slotsOn([enq], '2027-02-15', 'x').Night.length, 0);
+  assert.equal(itemAvail({ id: 'i1', qty: 10, repair: 0 }, [enq], '2027-02-15', 'x').free, 10);
+});
+
+import { freeDates } from '../src/utils.js';
+
+test('freeDates: groups days by which slots are free, skips past days, ignores enquiries and cancelled', () => {
+  const projects = [
+    { id: '1', bookingDate: '2027-02-03', shift: 'Night' },
+    { id: '2', bookingDate: '2027-02-04', shift: 'Day' },
+    { id: '3', bookingDate: '2027-02-05', shift: 'Day' },
+    { id: '4', bookingDate: '2027-02-05', shift: 'Night' },
+    { id: '5', bookingDate: '2027-02-06', shift: 'Night', status: 'cancel' },
+    { id: '6', bookingDate: '2027-02-07', shift: 'Night', status: 'enquiry' },
+  ];
+  const f = freeDates(projects, '2027-02', '2027-02-02');
+  assert.equal(f.both.includes(1), false); // past
+  assert.deepEqual(f.day, [3]);
+  assert.deepEqual(f.night, [4]);
+  assert.equal(f.both.includes(5), false); // fully booked
+  assert.ok(f.both.includes(6) && f.both.includes(7));
+});

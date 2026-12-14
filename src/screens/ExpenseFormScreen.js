@@ -1,4 +1,5 @@
 import React, { useLayoutEffect, useState } from 'react';
+import { isLive } from '../utils';
 import { View, Pressable, Image, Modal, Platform } from 'react-native';
 import { Screen, Field, DateField, Chips, opts, Btn, BtnRow, ConfirmBtn, T, Icon, toast } from '../components/ui';
 import { pickDocument, removeDocumentFile } from '../docs';
@@ -40,7 +41,7 @@ export default function ExpenseFormScreen({ navigation, route }) {
   useLayoutEffect(() => navigation.setOptions({ title: existing ? 'Edit expense' : 'Add expense' }), [navigation, existing]);
 
   // Recent bookings to pick from; the chosen one always stays in the list.
-  const recent = projects.filter((p) => p.status !== 'cancel').slice().reverse().slice(0, 30);
+  const recent = projects.filter((p) => isLive(p)).slice().reverse().slice(0, 30);
   const chosen = f.projectId ? projects.find((p) => p.id === f.projectId) : null;
   if (chosen && !recent.includes(chosen)) recent.unshift(chosen);
   const projOpts = [['', 'Not for a booking'], ...recent.map((p) => [p.id, dmy(p.bookingDate) + ' · ' + p.customerName])];

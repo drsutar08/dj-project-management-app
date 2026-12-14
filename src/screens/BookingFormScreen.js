@@ -1,8 +1,9 @@
 import React, { useLayoutEffect, useState } from 'react';
+import { isLive } from '../utils';
 import { Alert, View } from 'react-native';
 import { Screen, Card, Field, DateField, FRow, FSec, Chips, opts, Btn, ConfirmBtn, T, QtyRow, YesNoRow, Icon, LinkBtn, RemoveBtn, toast } from '../components/ui';
 import { Pressable } from 'react-native';
-import { UNIT_CHOICES, addItemChange } from '../effects';
+import { UNIT_CHOICES, addItemChange, makePackage, savePackageChange, removePackageChange } from '../effects';
 import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
 import { clashesFor, itemAvail, qtyOf, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, uid, withUnit, YESNO } from '../utils';
@@ -31,12 +32,15 @@ export default function BookingFormScreen({ navigation, route }) {
   const newSerial = nextSerial(projects, settings); // like RM-DJ-1
 
   const [p, setP] = useState(() => {
-    const base = existing || {
+    const base = existing ? { ...existing } : {
       serial: newSerial, receiptDate: today(), segment: settings.segments[0] || 'DJ', eventType: '', programmeType: '',
       customerName: '', age: '', fatherName: '', address: '', mobile: '', aadhaar: '', pan: '', bookingDate: route.params?.date || '', from: '', to: '',
       startTime: '', endTime: '', shift: 'Night', services: [], qty: {}, total: '', advance: '', notes: '', altMobiles: [],
-      status: 'booked', extras: [], payments: [], discount: 0,
+      status: route.params?.enquiry ? 'enquiry' : 'booked', extras: [], payments: [], discount: 0,
     };
+    if (route.params?.enquiry && !existing) base.serial = '';
+    // Converting an enquiry into a real booking: it gets a serial number and uses a credit when saved.
+    if (existing && route.params?.convert && existing.status === 'enquiry') { base.status = 'booked'; base.serial = newSerial; base.receiptDate = today(); }
     // "New booking" from a customer's page: start with their details.
     const cust = !existing && route.params?.customer ? customers.find((x) => x.key === route.params.customer) : null;
     if (cust) CUSTOMER_FIELDS.forEach((f) => { if (cust[f]) base[f] = String(cust[f]); });
@@ -66,7 +70,7 @@ export default function BookingFormScreen({ navigation, route }) {
   // Booked Day / Night slots on every date, for the calendar (this booking itself left out).
   const bookedMarks = {};
   projects.forEach((x) => {
-    if (x.status === 'cancel' || !x.bookingDate || (existing && x.id === existing.id)) return;
+    if (!isLive(x) || !x.bookingDate || (existing && x.id === existing.id)) return;
     const mk = bookedMarks[x.bookingDate] || (bookedMarks[x.bookingDate] = {});
     if (x.shift === 'Day' || !x.shift) mk.day = true;
     if (x.shift === 'Night' || !x.shift) mk.night = true;
@@ -76,7 +80,7 @@ export default function BookingFormScreen({ navigation, route }) {
   const onDate = (d) => setP((s) => ({ ...s, bookingDate: d, shift: existing ? s.shift : freeShift(projects, d, '__new', s.shift) }));
   const setAlt = (i) => (v) => setP((s) => ({ ...s, altMobiles: s.altMobiles.map((x, j) => (j === i ? v : x)) }));
   // New booking: copy the programme setup (counts, type, times, amount) from the most recent booking. Customer and dates stay as they are.
-  const last = existing ? null : projects.filter((x) => x.status !== 'cancel').reduce((a, x) => (!a || String(x.receiptDate || '') >= String(a.receiptDate || '') ? x : a), null);
+  const last = existing ? null : projects.filter((x) => isLive(x)).reduce((a, x) => (!a || String(x.receiptDate || '') >= String(a.receiptDate || '') ? x : a), null);
   const copyLast = () => {
     const q = {};
     const { sound, fx } = setupLines(last, settings);
@@ -87,9 +91,23 @@ export default function BookingFormScreen({ navigation, route }) {
     }));
     toast('Copied setup from ' + (last.customerName || 'Sl. ' + last.serial));
   };
+  // Packages: saved setups with a price. Tap one to fill the counts and total; save the current setup as a new one.
+  const packages = settings.packages || [];
+  const [pkgName, setPkgName] = useState(null); // null = closed, string = naming a new package
+  const applyPackage = (pk) => {
+    setP((s) => ({ ...s, qty: { ...pk.qty }, total: pk.total ? String(pk.total) : s.total }));
+    toast('Applied ' + pk.name);
+  };
+  const savePackage = () => {
+    const pk = makePackage(pkgName, p.qty, p.total);
+    if (!pk) return toast(String(pkgName || '').trim() ? 'Set at least one count first.' : 'Type a package name first.');
+    saveSettings(savePackageChange(settings, pk));
+    setPkgName(null);
+    toast('Saved package ' + pk.name);
+  };
   const setQty = (name) => (v) => setP((s) => ({ ...s, qty: { ...s.qty, [name]: v } }));
 
-  useLayoutEffect(() => navigation.setOptions({ title: existing ? 'Edit booking' : 'New booking' }), [navigation, existing]);
+  useLayoutEffect(() => navigation.setOptions({ title: existing ? (existing.status === 'enquiry' ? 'Enquiry' : 'Edit booking') : route.params?.enquiry ? 'New enquiry' : 'New booking' }), [navigation, existing]);
 
   const { sound, fx } = setupLines(p, settings);
   // Stock check: a setup item with the same name as a stock item, asked for more than is free on that date
@@ -99,7 +117,7 @@ export default function BookingFormScreen({ navigation, route }) {
     const it = want > 0 ? (items || []).find((x) => x.kind !== 'consumable' && String(x.name || '').trim().toLowerCase() === l.name.toLowerCase()) : null;
     if (!it) return null;
     const usedBySetup = projects
-      .filter((x) => x.id !== (existing ? existing.id : '__new') && x.status !== 'cancel' && x.status !== 'final' && x.bookingDate === p.bookingDate)
+      .filter((x) => x.id !== (existing ? existing.id : '__new') && isLive(x) && x.status !== 'final' && x.bookingDate === p.bookingDate)
       .reduce((a, x) => a + qtyOf(x, l.name), 0);
     const free = itemAvail(it, projects, p.bookingDate, existing ? existing.id : '__new').free - usedBySetup;
     return want > free ? { name: l.name, want, free: Math.max(0, free), unit: it.unit } : null;
@@ -134,20 +152,24 @@ export default function BookingFormScreen({ navigation, route }) {
       </View>
     );
 
+  const isEnq = p.status === 'enquiry';
+  const converting = !!existing && existing.status === 'enquiry' && !isEnq;
+  // An enquiry has no serial number and uses no credit until it is turned into a booking.
+  const setStatus = (v) => setP((s) => ({ ...s, status: v, serial: v === 'enquiry' ? '' : s.serial || newSerial }));
   const credits = useCredits();
   const [saving, setSaving] = useState(false);
   const onSave = async () => {
     if (saving) return;
     if (!p.customerName.trim()) return Alert.alert('Customer name needed', 'Enter the customer’s name.');
-    if (!p.bookingDate) return Alert.alert('Programme date needed', 'Enter the programme date, like 15.2.2027.');
-    if (!(n(p.total) > 0)) return Alert.alert('Amount needed', 'Enter the total amount.');
+    if (!isEnq && !p.bookingDate) return Alert.alert('Programme date needed', 'Enter the programme date, like 15.2.2027.');
+    if (!isEnq && !(n(p.total) > 0)) return Alert.alert('Amount needed', 'Enter the total amount.');
     // Keep only counts above zero; "services" stays the list of included items for older screens.
     const qty = {};
     Object.entries(p.qty || {}).forEach(([k, v]) => { if (n(v) > 0) qty[k] = n(v); });
     // A new booking uses 1 DJ Khata credit (prepaid). The id is made first so the same booking is never charged twice.
     const newId = existing ? existing.id : p.id || uid();
     let offline = false;
-    if (!existing) {
+    if ((!existing || converting) && !isEnq) {
       setSaving(true);
       const r = await useBookingCredit(newId);
       setSaving(false);
@@ -168,7 +190,7 @@ export default function BookingFormScreen({ navigation, route }) {
       total: n(p.total),
       advance: n(p.advance),
     });
-    toast(existing ? 'Booking updated' : offline ? 'Booking saved. 1 credit is used when you’re back online.' : 'Booking saved');
+    toast(isEnq ? 'Enquiry saved' : converting ? 'Converted to booking' : existing ? 'Booking updated' : offline ? 'Booking saved. 1 credit is used when you’re back online.' : 'Booking saved');
     if (existing) navigation.goBack();
     else navigation.replace('Booking', { id });
   };
@@ -176,7 +198,13 @@ export default function BookingFormScreen({ navigation, route }) {
   return (
     <Screen>
       {/* Stacked, not side by side: on a phone the date label and calendar button don't fit in half the width. */}
-      <Field label="Sl. No." value={p.serial} onChangeText={set('serial')} autoCapitalize="characters" />
+      {!existing || existing.status === 'enquiry' ? (
+        <View style={{ gap: 8 }}>
+          <Chips options={opts([['booked', 'Booking'], ['enquiry', 'Enquiry (not confirmed)']])} value={isEnq ? 'enquiry' : 'booked'} onChange={setStatus} />
+          {isEnq ? <T muted size={12.5}>An enquiry doesn’t block the date or use a credit. Convert it to a booking when the customer confirms.</T> : null}
+        </View>
+      ) : null}
+      {isEnq ? null : <Field label="Sl. No." value={p.serial} onChangeText={set('serial')} autoCapitalize="characters" />}
       <DateField label="Booking date" value={p.receiptDate} onChange={set('receiptDate')} />
       <View style={{ gap: 8 }}>
         <T muted size={12.5} weight="700">Segment</T>
@@ -219,7 +247,8 @@ export default function BookingFormScreen({ navigation, route }) {
       <Field label="PAN (optional)" value={p.pan} onChangeText={set('pan')} autoCapitalize="characters" />
 
       <FSec>Programme</FSec>
-      <DateField label="Programme date" required value={p.bookingDate} onChange={onDate} marks={bookedMarks} />
+      {isEnq ? <DateField label="Follow up on" value={p.followUp || ''} onChange={set('followUp')} /> : null}
+      <DateField label="Programme date" required={!isEnq} value={p.bookingDate} onChange={onDate} marks={bookedMarks} />
       <View style={{ gap: 8 }}>
         <T muted size={12.5} weight="700">Day / Night</T>
         <Chips options={opts([['Night', 'Night' + (slots.Night.length ? ' · booked' : '')], ['Day', 'Day' + (slots.Day.length ? ' · booked' : '')]])} value={p.shift} onChange={set('shift')} />
@@ -264,6 +293,31 @@ export default function BookingFormScreen({ navigation, route }) {
         <Chips options={opts(PROGRAMME_TYPES)} value={p.programmeType} onChange={(v) => set('programmeType')(p.programmeType === v ? '' : v)} />
       </View>
 
+      <FSec>Packages</FSec>
+      <Card style={{ paddingVertical: 8, gap: 4 }}>
+        {packages.length ? packages.map((pk) => (
+          <View key={pk.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 4 }}>
+            <Pressable onPress={() => applyPackage(pk)} accessibilityRole="button" accessibilityLabel={'Apply package ' + pk.name}
+              style={({ pressed }) => ({ flex: 1, opacity: pressed ? 0.7 : 1 })}>
+              <T weight="800" numberOfLines={1}>{pk.name}</T>
+              <T muted size={12.5} numberOfLines={1}>{Object.keys(pk.qty).length + ' items'}{pk.total ? ' · ' + inr(pk.total) : ''}</T>
+            </Pressable>
+            <Btn variant="secondary" title="Apply" onPress={() => applyPackage(pk)} />
+            <RemoveBtn label={'Delete package ' + pk.name} onPress={() => { saveSettings(removePackageChange(settings, pk.id)); toast('Deleted ' + pk.name); }} />
+          </View>
+        )) : <T muted size={13}>No packages yet. Set the counts and total below, then save them here to reuse.</T>}
+        {pkgName === null ? (
+          <LinkBtn onPress={() => setPkgName('')}>+ Save current setup as a package</LinkBtn>
+        ) : (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingTop: 6 }}>
+            <Field label="Package name" value={pkgName} onChangeText={setPkgName} placeholder="e.g. Wedding Night" autoCapitalize="words" />
+            <Pressable onPress={savePackage} accessibilityRole="button" accessibilityLabel="Save package"
+              style={({ pressed }) => ({ width: 50, height: 48, borderRadius: 14, backgroundColor: c.accent, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.75 : 1 })}>
+              <Icon name="checkmark" size={24} color={c.accentInk} />
+            </Pressable>
+          </View>
+        )}
+      </Card>
       {last ? <Btn variant="secondary" title={'Copy setup from last booking (' + (last.customerName || 'Sl. ' + last.serial) + ')'} onPress={copyLast} /> : null}
       <FSec>Sound setup</FSec>
       <Card style={{ paddingVertical: 8 }}>
@@ -287,14 +341,14 @@ export default function BookingFormScreen({ navigation, route }) {
 
       <FSec>Amount</FSec>
       <FRow>
-        <Field label="Total amount (₹)" required value={p.total} onChangeText={set('total')} keyboardType="decimal-pad" />
+        <Field label={isEnq ? 'Quoted amount (₹)' : 'Total amount (₹)'} required={!isEnq} value={p.total} onChangeText={set('total')} keyboardType="decimal-pad" />
         <Field label="Advance (₹)" value={p.advance} onChangeText={set('advance')} keyboardType="decimal-pad" />
       </FRow>
       <T muted size={13}>Balance: {inr(n(p.total) - n(p.advance))}</T>
       <Field label="Notes" value={p.notes} onChangeText={set('notes')} multiline />
 
-      <Btn title={existing ? 'Save changes' : saving ? 'Saving…' : 'Save booking'} onPress={onSave} disabled={saving} />
-      {!existing && credits ? (
+      <Btn title={isEnq ? 'Save enquiry' : converting ? (saving ? 'Saving…' : 'Convert to booking') : existing ? 'Save changes' : saving ? 'Saving…' : 'Save booking'} onPress={onSave} disabled={saving} />
+      {(!existing || converting) && !isEnq && credits ? (
         <T muted size={12.5} style={{ textAlign: 'center' }}>{'Uses 1 booking credit · ' + Math.max(0, credits.credits) + ' left'}</T>
       ) : null}
       {existing && role !== 'manager' ? (

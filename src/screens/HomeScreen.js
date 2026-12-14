@@ -1,11 +1,12 @@
 import React, { useLayoutEffect } from 'react';
+import { isLive } from '../utils';
 import { View, Pressable } from 'react-native';
 import { Screen, T, H2, List, Empty, Row, Tile, Icon, WhatsAppBtn } from '../components/ui';
 import { dueList } from '../reminders';
 import { useRole } from '../teamSync';
 import { useSaveBackup } from '../components/BackupCard';
 import { BACKUP_EVERY_DAYS, daysSince } from '../backup';
-import { openWhatsApp, reminderText } from '../share';
+import { followUpText, openWhatsApp, reminderText } from '../share';
 import { ProjRow } from '../components/rows';
 import { useStore, useSorted } from '../store';
 import { useTheme, shadow } from '../theme';
@@ -105,10 +106,12 @@ export default function HomeScreen({ navigation }) {
 
   const td = today();
   const up = projects.filter((p) => p.status === 'booked' && String(p.bookingDate) >= td);
-  const custDue = projects.filter((p) => p.status !== 'cancel').reduce((a, p) => a + Math.max(0, projMoney(p, ledger).balance), 0);
+  // Enquiries to chase: follow-up date is today or past, or none set.
+  const followUps = projects.filter((p) => p.status === 'enquiry' && (!p.followUp || p.followUp <= td));
+  const custDue = projects.filter((p) => isLive(p)).reduce((a, p) => a + Math.max(0, projMoney(p, ledger).balance), 0);
   const staffDue = employees.reduce((a, e) => a + Math.max(0, empMoney(e.id, ledger).due), 0);
   const ym = td.slice(0, 7);
-  const monthRev = projects.filter((p) => p.status !== 'cancel' && String(p.bookingDate).slice(0, 7) === ym).reduce((a, p) => a + projMoney(p, ledger).net, 0);
+  const monthRev = projects.filter((p) => isLive(p) && String(p.bookingDate).slice(0, 7) === ym).reduce((a, p) => a + projMoney(p, ledger).net, 0);
   const toBill = projects.filter(isReadyToBill);
   const open = (p) => navigation.navigate('Booking', { id: p.id });
   const low = items.filter(isLow);
@@ -236,6 +239,26 @@ export default function HomeScreen({ navigation }) {
                 sub={[p.bookingDate === td ? 'Today' : 'Tomorrow', [p.startTime, p.endTime].filter(Boolean).join(' – '), p.from].filter(Boolean).join(' · ')}
                 right={p.shift || ''}
                 rightSub={p.segment || ''}
+              />
+            ))}
+          </List>
+        </View>
+      ) : null}
+
+      {followUps.length ? (
+        <View style={{ gap: 12 }}>
+          <H2 right="All enquiries" onRight={() => navigation.navigate('Bookings', { filter: 'enquiry' })}>Follow up</H2>
+          <List>
+            {followUps.slice(0, 5).map((p) => (
+              <Row
+                key={p.id}
+                onPress={() => open(p)}
+                left={<Tile icon="chatbubbles-outline" t="warn" />}
+                title={p.customerName || 'Customer'}
+                sub={[p.eventType, p.bookingDate ? dmy(p.bookingDate) : '', p.followUp ? 'follow up ' + dmy(p.followUp) : 'no follow-up date'].filter(Boolean).join(' · ')}
+                right={p.total ? inr(p.total) : ''}
+                rightSub="quoted"
+                extra={p.mobile ? <View style={{ marginLeft: 6 }}><WhatsAppBtn compact title={'Follow up with ' + (p.customerName || 'customer')} onPress={() => openWhatsApp(p.mobile, followUpText(p, settings))} /></View> : null}
               />
             ))}
           </List>

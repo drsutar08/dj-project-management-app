@@ -43,3 +43,24 @@ export function setUnitChange(settings, name, unit) {
   if (clean(unit)) units[name] = clean(unit); else delete units[name];
   return { itemUnits: units };
 }
+
+// ---------- Packages: a saved setup (counts) and price, applied to a booking in one tap ----------
+// Only counts above zero are kept. Returns null when there is no name or nothing to save.
+export function makePackage(name, qty, total) {
+  const nm = clean(name);
+  const q = {};
+  Object.entries(qty || {}).forEach(([k, v]) => { const x = parseFloat(String(v).replace(',', '.')); if (x > 0) q[k] = x; });
+  if (!nm || !Object.keys(q).length) return null;
+  const t = parseFloat(String(total || '').replace(/,/g, ''));
+  return { id: 'pk' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), name: nm, qty: q, total: t > 0 ? t : 0 };
+}
+
+// Adds the package, or replaces one with the same name (so saving again updates it).
+export function savePackageChange(settings, pkg) {
+  const cur = settings.packages || [];
+  const i = cur.findIndex((x) => same(x.name, pkg.name));
+  if (i < 0) return { packages: [...cur, pkg] };
+  return { packages: cur.map((x, j) => (j === i ? { ...pkg, id: x.id } : x)) };
+}
+
+export const removePackageChange = (settings, id) => ({ packages: (settings.packages || []).filter((x) => x.id !== id) });

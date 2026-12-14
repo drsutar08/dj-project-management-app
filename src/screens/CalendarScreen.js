@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
+import { isLive } from '../utils';
 import { View, Pressable } from 'react-native';
 import { Screen, Card, T, H2, List, Empty, Btn, Icon, LinkBtn } from '../components/ui';
 import { ProjRow } from '../components/rows';
-import { useSorted } from '../store';
+import { useSorted, useStore } from '../store';
 import { useTheme } from '../theme';
-import { clashesFor, daysInMonth, dayName, dmy, slotsOn, today } from '../utils';
+import { clashesFor, daysInMonth, dayName, dmy, freeDates, slotsOn, today } from '../utils';
+import { freeDatesText, shareText } from '../share';
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const WEEK = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -15,12 +17,13 @@ const pad = (x) => String(x).padStart(2, '0');
 export default function CalendarScreen({ navigation, route }) {
   const c = useTheme();
   const { projects } = useSorted();
+  const { settings } = useStore();
   const td = today();
   const start = route.params?.date || td;
   const [ym, setYm] = useState(start.slice(0, 7));
   const [sel, setSel] = useState(start);
   const [y, m] = ym.split('-').map(Number);
-  const active = projects.filter((p) => p.status !== 'cancel' && p.bookingDate);
+  const active = projects.filter((p) => isLive(p) && p.bookingDate);
 
   const byDay = {};
   active.forEach((p) => { if (p.bookingDate.startsWith(ym)) (byDay[p.bookingDate] = byDay[p.bookingDate] || []).push(p); });
@@ -99,6 +102,8 @@ export default function CalendarScreen({ navigation, route }) {
           </View>
         </View>
       </Card>
+
+      <Btn variant="secondary" title={'Share free dates of ' + MONTHS[m - 1]} onPress={() => shareText(freeDatesText(freeDates(active, ym, td), MONTHS[m - 1] + ' ' + y, settings))} />
 
       <View style={{ gap: 12 }}>
         <H2 right={sel !== td ? 'Today' : null} onRight={() => { setSel(td); setYm(td.slice(0, 7)); }}>{dmy(sel)} · {dayName(sel)}</H2>

@@ -3,6 +3,7 @@
 //   programme if the customer still owes money.
 // - Everywhere: the same list is shown on the Home screen ("Today & tomorrow", "Collect balance").
 import { useEffect, useRef } from 'react';
+import { isLive } from './utils';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useStore } from './store';
@@ -24,7 +25,7 @@ export function dueList(projects, ledger, td = today()) {
     .filter((p) => p.status === 'booked' && (p.bookingDate === td || p.bookingDate === tm))
     .sort((a, b) => String(a.bookingDate).localeCompare(String(b.bookingDate)) || (a.shift === 'Day' ? -1 : 1));
   const collect = projects
-    .filter((p) => p.status !== 'cancel' && p.bookingDate && p.bookingDate < td && projMoney(p, ledger).balance > 0)
+    .filter((p) => isLive(p) && p.bookingDate && p.bookingDate < td && projMoney(p, ledger).balance > 0)
     .sort((a, b) => String(b.bookingDate).localeCompare(String(a.bookingDate)));
   return { soon, collect, tomorrow: tm };
 }
@@ -39,7 +40,7 @@ const at = (iso, hhmm) => {
 export function plannedReminders(projects, ledger, settings, now = new Date()) {
   const list = [];
   projects.forEach((p) => {
-    if (!p.bookingDate || p.status === 'cancel') return;
+    if (!p.bookingDate || !isLive(p)) return;
     if (p.status === 'booked') {
       const when = at(addDays(p.bookingDate, -1), settings.remindAt || DEFAULT_REMIND_AT);
       if (when > now) list.push({
