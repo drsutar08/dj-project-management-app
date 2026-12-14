@@ -116,6 +116,25 @@ function Reports({ navigation }) {
     const when = p ? p.bookingDate : e.date;
     return when >= r.from && when <= r.to;
   });
+  // Income and profit grouped by event type and by customer, for the period.
+  const group = (keyOf) => {
+    const m = {};
+    pl.bookings.forEach(({ p, pl: b }) => {
+      const k = keyOf(p);
+      const g = m[k] || (m[k] = { name: k, count: 0, income: 0, profit: 0 });
+      g.count += 1; g.income += b.income; g.profit += b.profit;
+    });
+    return Object.values(m).sort((a, b) => b.income - a.income);
+  };
+  const byEvent = group((p) => p.eventType || 'No event type');
+  const byCustomer = group((p) => (p.customerName || 'Unnamed').trim()).slice(0, 10);
+  const groupRows = (list) => (
+    <List>
+      {list.map((g) => (
+        <Row key={g.name} title={g.name} sub={g.count + ' booking' + (g.count === 1 ? '' : 's') + ' · Profit ' + signed(g.profit)} right={inr(g.income)} rightSub="income" />
+      ))}
+    </List>
+  );
   const isLoss = pl.profit < 0;
   const word = mode === 'day' ? 'this day' : mode === 'month' ? 'this month' : 'this year';
 
@@ -168,6 +187,19 @@ function Reports({ navigation }) {
       ) : null}
 
       <Btn variant="secondary" title={'Export ' + r.label + ' to Excel'} onPress={() => exportPeriod({ ...d, employees: store.employees }, store.settings, r.from, r.to, r.label)} />
+
+      {byEvent.length ? (
+        <View style={{ gap: 12 }}>
+          <H2>By event type</H2>
+          {groupRows(byEvent)}
+        </View>
+      ) : null}
+      {byCustomer.length ? (
+        <View style={{ gap: 12 }}>
+          <H2>Top customers</H2>
+          {groupRows(byCustomer)}
+        </View>
+      ) : null}
 
       <View style={{ gap: 12 }}>
         <H2>Where the money went</H2>

@@ -5,7 +5,7 @@ import { Pressable } from 'react-native';
 import { UNIT_CHOICES, addItemChange } from '../effects';
 import { useStore } from '../store';
 import { EVENTS, PROGRAMME_TYPES } from '../defaults';
-import { clashesFor, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, uid, withUnit, YESNO } from '../utils';
+import { clashesFor, itemAvail, qtyOf, customerKey, customersOf, dayName, dmy, inr, n, nextSerial, setupLines, slotsOn, today, uid, withUnit, YESNO } from '../utils';
 import { useTheme } from '../theme';
 import { useRole } from '../teamSync';
 import { refundBookingCredit, useBookingCredit, useCredits } from '../saas';
@@ -24,7 +24,7 @@ function freeShift(projects, date, exceptId, current) {
 export default function BookingFormScreen({ navigation, route }) {
   const c = useTheme();
   const role = useRole();
-  const { projects, settings, saveProject, deleteProject, ledger, saveSettings } = useStore();
+  const { projects, settings, saveProject, deleteProject, ledger, saveSettings, items } = useStore();
   const [newItem, setNewItem] = useState({ list: '', name: '', unit: '' });
   const customers = customersOf(projects, ledger);
   const existing = route.params?.id ? projects.find((p) => p.id === route.params.id) : null;
@@ -75,11 +75,35 @@ export default function BookingFormScreen({ navigation, route }) {
   // New booking: when the date changes, move to the free slot if the current one is taken.
   const onDate = (d) => setP((s) => ({ ...s, bookingDate: d, shift: existing ? s.shift : freeShift(projects, d, '__new', s.shift) }));
   const setAlt = (i) => (v) => setP((s) => ({ ...s, altMobiles: s.altMobiles.map((x, j) => (j === i ? v : x)) }));
+  // New booking: copy the programme setup (counts, type, times, amount) from the most recent booking. Customer and dates stay as they are.
+  const last = existing ? null : projects.filter((x) => x.status !== 'cancel').reduce((a, x) => (!a || String(x.receiptDate || '') >= String(a.receiptDate || '') ? x : a), null);
+  const copyLast = () => {
+    const q = {};
+    const { sound, fx } = setupLines(last, settings);
+    [...sound, ...fx].forEach((l) => { if (l.qty) q[l.name] = l.qty; });
+    setP((s) => ({
+      ...s, qty: q, segment: last.segment || s.segment, eventType: last.eventType || '', programmeType: last.programmeType || '',
+      startTime: last.startTime || '', endTime: last.endTime || '', total: last.total ? String(last.total) : s.total,
+    }));
+    toast('Copied setup from ' + (last.customerName || 'Sl. ' + last.serial));
+  };
   const setQty = (name) => (v) => setP((s) => ({ ...s, qty: { ...s.qty, [name]: v } }));
 
   useLayoutEffect(() => navigation.setOptions({ title: existing ? 'Edit booking' : 'New booking' }), [navigation, existing]);
 
   const { sound, fx } = setupLines(p, settings);
+  // Stock check: a setup item with the same name as a stock item, asked for more than is free on that date
+  // (own stock minus items in repair, minus what other bookings that day already use).
+  const lowStock = !p.bookingDate ? [] : [...sound, ...fx].map((l) => {
+    const want = n(p.qty[l.name]);
+    const it = want > 0 ? (items || []).find((x) => x.kind !== 'consumable' && String(x.name || '').trim().toLowerCase() === l.name.toLowerCase()) : null;
+    if (!it) return null;
+    const usedBySetup = projects
+      .filter((x) => x.id !== (existing ? existing.id : '__new') && x.status !== 'cancel' && x.status !== 'final' && x.bookingDate === p.bookingDate)
+      .reduce((a, x) => a + qtyOf(x, l.name), 0);
+    const free = itemAvail(it, projects, p.bookingDate, existing ? existing.id : '__new').free - usedBySetup;
+    return want > free ? { name: l.name, want, free: Math.max(0, free), unit: it.unit } : null;
+  }).filter(Boolean);
   const day = dayName(p.bookingDate);
   // "+ Add another effect": adds it to the Settings list and sets 1 on this booking.
   const addNew = () => {
@@ -240,6 +264,7 @@ export default function BookingFormScreen({ navigation, route }) {
         <Chips options={opts(PROGRAMME_TYPES)} value={p.programmeType} onChange={(v) => set('programmeType')(p.programmeType === v ? '' : v)} />
       </View>
 
+      {last ? <Btn variant="secondary" title={'Copy setup from last booking (' + (last.customerName || 'Sl. ' + last.serial) + ')'} onPress={copyLast} /> : null}
       <FSec>Sound setup</FSec>
       <Card style={{ paddingVertical: 8 }}>
         {sound.map((l) => (l.unit === YESNO ? <YesNoRow key={l.name} label={l.name} value={p.qty[l.name] || 0} onChange={setQty(l.name)} /> : <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />))}
@@ -251,6 +276,13 @@ export default function BookingFormScreen({ navigation, route }) {
         {fx.map((l) => (l.unit === YESNO ? <YesNoRow key={l.name} label={l.name} value={p.qty[l.name] || 0} onChange={setQty(l.name)} /> : <QtyRow key={l.name} label={withUnit(l.name, l.unit)} value={p.qty[l.name] || 0} onChange={setQty(l.name)} />))}
         {addBox('services', 'effect')}
       </Card>
+      {lowStock.length ? (
+        <View style={{ backgroundColor: c.warnBg, borderRadius: 14, padding: 12, gap: 4 }} accessibilityRole="alert">
+          <T size={13.5} weight="800" color={c.warn}>Not enough stock on {dmy(p.bookingDate)}</T>
+          {lowStock.map((x) => <T key={x.name} size={13} color={c.warn}>• {x.name}: you need {x.want}, only {x.free} free</T>)}
+          <T size={12.5} color={c.warn}>You can still save. Arrange extra gear or change the count.</T>
+        </View>
+      ) : null}
       <T muted size={12.5} style={{ marginTop: -8 }}>Set how many of each go to the programme. 0 means not included. Both lists print on the bill.</T>
 
       <FSec>Amount</FSec>

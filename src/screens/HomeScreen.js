@@ -168,7 +168,7 @@ export default function HomeScreen({ navigation }) {
         </Pressable>
       ) : null}
 
-      <HeroCard icon="wallet" title="Customers owe you" onPress={() => navigation.navigate('Payments')}>
+      <HeroCard icon="wallet" title="Customers owe you" onPress={() => navigation.navigate('Dues')}>
         <T size={28} weight="800" style={{ letterSpacing: -0.8, marginTop: 2 }}>{inr(custDue)}</T>
         <T size={12.5} muted numberOfLines={1}>
           Staff to pay {inr(staffDue)} · {MON[new Date().getMonth()]} {inr(monthRev)}
@@ -244,7 +244,7 @@ export default function HomeScreen({ navigation }) {
 
       {due.collect.length ? (
         <View style={{ gap: 12 }}>
-          <H2>Collect balance</H2>
+          <H2 right="See all" onRight={() => navigation.navigate('Dues')}>Collect balance</H2>
           <List>
             {due.collect.slice(0, 5).map((p) => (
               <Row

@@ -27,6 +27,7 @@ import StaffScreen from './src/screens/StaffScreen';
 import StaffDetailScreen from './src/screens/StaffDetailScreen';
 import StaffFormScreen from './src/screens/StaffFormScreen';
 import PaymentsScreen from './src/screens/PaymentsScreen';
+import DuesScreen from './src/screens/DuesScreen';
 import LedgerFormScreen from './src/screens/LedgerFormScreen';
 import BillsScreen from './src/screens/BillsScreen';
 import BillScreen from './src/screens/BillScreen';
@@ -157,6 +158,7 @@ function Root() {
         <Stack.Screen name="StaffForm" component={StaffFormScreen} options={{ ...FORM, title: 'Staff' }} />
         <Stack.Screen name="LedgerForm" component={LedgerFormScreen} options={{ ...FORM, title: 'Payment' }} />
         <Stack.Screen name="Bill" component={BillScreen} />
+        <Stack.Screen name="Dues" component={DuesScreen} />
         <Stack.Screen name="Stock" component={InventoryScreen} />
         <Stack.Screen name="Calendar" component={CalendarScreen} />
         <Stack.Screen name="Attendance" component={AttendanceScreen} options={{ title: 'Attendance' }} />
