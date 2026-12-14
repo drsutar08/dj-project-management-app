@@ -2,7 +2,7 @@
 // Text that is not in the list stays in English. Bills and receipts stay in English.
 export const HI = {
   // Tabs, headers
-  Home: 'होम', Bookings: 'बुकिंग', Staff: 'स्टाफ़', Payments: 'भुगतान', Bills: 'बिल',
+  Home: 'होम', Bookings: 'बुकिंग', Staff: 'स्टाफ़', Payments: 'भुगतान', 'Staff pay': 'स्टाफ़ वेतन', Bills: 'बिल',
   Booking: 'बुकिंग', 'New booking': 'नई बुकिंग', 'Edit booking': 'बुकिंग बदलें', 'Business details': 'व्यवसाय विवरण',
   'Receipt preview': 'रसीद देखें', 'Payment receipt': 'भुगतान रसीद', Calendar: 'कैलेंडर', Customers: 'ग्राहक',
   Customer: 'ग्राहक', Stock: 'स्टॉक', 'Stock item': 'स्टॉक सामान', 'Add stock item': 'स्टॉक सामान जोड़ें', 'Edit item': 'सामान बदलें',

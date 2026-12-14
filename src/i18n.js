@@ -6,7 +6,7 @@ import { HI } from './i18n-hi';
 
 const OR = {
   // Tabs, headers
-  Home: 'ମୂଳପୃଷ୍ଠା', Bookings: 'ବୁକିଂ', Staff: 'କର୍ମଚାରୀ', Payments: 'ପେମେଣ୍ଟ', Bills: 'ବିଲ୍',
+  Home: 'ମୂଳପୃଷ୍ଠା', Bookings: 'ବୁକିଂ', Staff: 'କର୍ମଚାରୀ', Payments: 'ପେମେଣ୍ଟ', 'Staff pay': 'କର୍ମଚାରୀ ଦରମା', Bills: 'ବିଲ୍',
   Booking: 'ବୁକିଂ', 'New booking': 'ନୂଆ ବୁକିଂ', 'Edit booking': 'ବୁକିଂ ସମ୍ପାଦନା', 'Business details': 'ବ୍ୟବସାୟ ବିବରଣୀ',
   'Receipt preview': 'ରସିଦ ପ୍ରିଭ୍ୟୁ', 'Payment receipt': 'ପେମେଣ୍ଟ ରସିଦ', Calendar: 'କ୍ୟାଲେଣ୍ଡର', Customers: 'ଗ୍ରାହକ',
   Customer: 'ଗ୍ରାହକ', Stock: 'ଷ୍ଟକ୍', 'Stock item': 'ଷ୍ଟକ୍ ସାମଗ୍ରୀ', 'Add stock item': 'ଷ୍ଟକ୍ ସାମଗ୍ରୀ ଯୋଡନ୍ତୁ', 'Edit item': 'ସାମଗ୍ରୀ ସମ୍ପାଦନା',

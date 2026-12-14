@@ -14,7 +14,7 @@ export default function PaymentsScreen({ navigation }) {
   const earned = list.filter((l) => l.kind === 'earn').reduce((a, l) => a + n(l.amount), 0);
   const paid = list.filter((l) => l.kind !== 'earn').reduce((a, l) => a + n(l.amount), 0);
 
-  useLayoutEffect(() => navigation.setOptions({ title: 'Payments' }), [navigation]);
+  useLayoutEffect(() => navigation.setOptions({ title: 'Staff pay' }), [navigation]);
 
   return (
     <Screen>
