@@ -103,7 +103,7 @@ export default function CalendarScreen({ navigation, route }) {
         </View>
       </Card>
 
-      <Btn variant="secondary" title={'Share free dates of ' + MONTHS[m - 1]} onPress={() => shareText(freeDatesText(freeDates(active, ym, td), MONTHS[m - 1] + ' ' + y, settings))} />
+      <Btn variant="secondary" title="Share free dates" onPress={() => shareText(freeDatesText(freeDates(active, ym, td), MONTHS[m - 1] + ' ' + y, settings))} />
 
       <View style={{ gap: 12 }}>
         <H2 right={sel !== td ? 'Today' : null} onRight={() => { setSel(td); setYm(td.slice(0, 7)); }}>{dmy(sel)} · {dayName(sel)}</H2>
