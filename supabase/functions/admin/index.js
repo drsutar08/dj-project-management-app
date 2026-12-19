@@ -89,14 +89,29 @@ export async function handle(req, env, fetchFn = fetch) {
     const body = await req.json().catch(() => ({}));
     const a = body.action;
 
+    // A small marker that changes when a business joins or is deleted, credits change, a payment starts or settings
+    // are saved. The panel checks it every 2 minutes and reloads everything only when it has changed.
+    const stampNow = async () => {
+      const [biz, log, pay, set] = await Promise.all([
+        rest('businesses?select=id'),
+        rest('credit_log?select=id&order=id.desc&limit=1'),
+        rest('payments?select=id,status&order=created_at.desc&limit=1'),
+        rest('app_settings?id=eq.1&select=updated_at'),
+      ]);
+      return [biz.length, (log[0] || {}).id, (pay[0] || {}).id, (pay[0] || {}).status, (set[0] || {}).updated_at].join('|');
+    };
+
+    if (a === 'ping') return reply(200, { stamp: await stampNow() });
+
     if (a === 'list') {
+      const stamp = await stampNow(); // before reading, so a change made during the read shows up at the next check
       const rows = await rest('businesses?select=*,accounts(user_id,username,created_at),devices(id,device_id,device_name,first_seen,last_seen),credit_log(' + CREDIT_COLS + '),payments(' + PAY_COLS + ')&order=created_at.desc&credit_log.order=created_at.desc,id.desc&credit_log.limit=' + (FIRST + 1) + '&payments.order=created_at.desc,id.desc&payments.limit=' + (FIRST + 1));
       const stats = await rest('rpc/admin_business_stats', { method: 'POST', body: {} });
       const settings = await rest('app_settings?id=eq.1&select=*');
       const rz = env.rzp || {};
       const razorpay = { keys: !!(rz.id && rz.secret), mode: rz.id ? (String(rz.id).startsWith('rzp_live_') ? 'live' : 'test') : null, webhook: !!rz.webhook };
       const revenue = await rest('rpc/admin_revenue', { method: 'POST', body: {} });
-      return reply(200, { businesses: rows, stats: stats || [], settings: (settings && settings[0]) || {}, razorpay, revenue });
+      return reply(200, { businesses: rows, stats: stats || [], settings: (settings && settings[0]) || {}, razorpay, revenue, stamp });
     }
 
     // Older credit history or online payments of one business, for "Show more" (the list sends only the newest).

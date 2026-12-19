@@ -312,6 +312,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   };
   var cfg = { url: SUPABASE_URL || store.get('djk.admin.url') || '', key: SUPABASE_ANON_KEY || store.get('djk.admin.key') || '' };
   var session = null;
+  var auto = { stamp: null, at: 0, busy: false }; // auto-refresh: the server's change marker and when we last loaded everything
   var data = [], stats = {}, settings = {}, razorpay = {}, revenue = null;
   var ui = { filter: 'all', selected: null, limit: 50, panel: null, share: null, more: {} };
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -418,6 +419,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
       settings = d.settings || {};
       razorpay = d.razorpay || {};
       revenue = d.revenue || null;
+      auto.stamp = d.stamp || null; auto.at = Date.now();
       if (!$('viewRev').hidden) renderRevenue();
       if (ui.selected && !data.some(function (b) { return b.id === ui.selected; })) ui.selected = null;
       render();
@@ -887,8 +889,25 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     }
     $('loginBtn').disabled = false;
   };
-  // Keep numbers fresh while the page is open.
-  setInterval(function () { if (session && !document.hidden && !ui.panel) load(); }, 120000);
+  // Keep numbers fresh while the page is open, without reloading everything every time:
+  // every 2 minutes ask the server whether anything changed (a tiny request) and reload only if it did,
+  // or if the last full load is 15 minutes old (for "Last active" times). Not while a form is open or the tab is hidden.
+  async function autoRefresh() {
+    if (!session || document.hidden || ui.panel || auto.busy) return;
+    auto.busy = true;
+    try {
+      var stale = Date.now() - auto.at > 15 * 60000;
+      var changed = true;
+      if (!stale && auto.stamp) {
+        try { changed = (await admin('ping')).stamp !== auto.stamp; }
+        catch (e) { changed = /Unknown action/.test(e.message); } // admin function not redeployed yet: old behaviour
+      }
+      if (stale || changed) await load();
+    } finally { auto.busy = false; }
+  }
+  setInterval(autoRefresh, 120000);
+  // Coming back to the tab after a while: check straight away instead of waiting for the next 2 minutes.
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && Date.now() - auto.at > 120000) autoRefresh(); });
   start();
 })();
 </script>
