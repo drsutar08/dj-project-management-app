@@ -153,10 +153,18 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   .thead, .row { padding-left: 16px; padding-right: 16px } .detail { padding: 18px 16px }
   .boxes { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 }
+/* Loader shown while the businesses load after opening the page or logging in (the header stays visible). */
+.page-loader { position: fixed; inset: 0; z-index: 4; background: var(--bg); display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 64px 24px 0 }
+.page-loader[hidden] { display: none }
+.page-loader b { font-size: 15px }
+.spin { width: 38px; height: 38px; border-radius: 50%; border: 4px solid var(--brand-tint); border-top-color: var(--brand); animation: spin .8s linear infinite }
+@keyframes spin { to { transform: rotate(360deg) } }
+@media (prefers-reduced-motion: reduce) { .spin { animation-duration: 2.4s } }
 </style>
 </head>
 <body>
 <div id="flash" aria-live="polite"></div>
+<div id="pageLoader" class="page-loader" role="status" hidden><span class="spin" aria-hidden="true"></span><b>Loading businesses…</b><span class="note">Getting the latest numbers</span></div>
 
 <!-- Project settings: only needed if they are not written into this file. -->
 <div class="page" id="setup" hidden>
@@ -410,7 +418,9 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     show('loginForm', false);
     show('app', true);
     $('whoName').textContent = session.email || '';
-    await load();
+    // Until the first load is in, show the loader instead of an empty page that looks like "no businesses".
+    show('pageLoader', true);
+    try { await load(); } finally { show('pageLoader', false); }
   }
   function logout() {
     store.del('djk.admin.session');
@@ -943,7 +953,11 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   $('newBtn').onclick = function () { ui.panel = { kind: 'new' }; ui.share = null; renderDetail(); $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   $('search').oninput = function () { ui.limit = 50; renderList(); };
   $('sort').onchange = renderList;
-  $('refresh').onclick = function () { load().then(function () { flash('Up to date.'); }); };
+  $('refresh').onclick = function () {
+    var btn = $('refresh');
+    btn.disabled = true; btn.textContent = 'Refreshing…';
+    load().then(function () { flash('Up to date.'); }).finally(function () { btn.disabled = false; btn.textContent = 'Refresh'; });
+  };
   $('logout').onclick = logout;
   $('cfgSave').onclick = function () {
     var u = $('cfgUrl').value.trim(), k = $('cfgKey').value.trim();

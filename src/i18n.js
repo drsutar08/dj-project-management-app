@@ -194,6 +194,7 @@ const OR = {
   'Review link (optional)': 'ରିଭ୍ୟୁ ଲିଙ୍କ୍ (ଇଚ୍ଛାଧୀନ)',
   'Your Google Maps review link. After a programme, the “Ask for a review” button on the booking sends a thank-you with this link.': 'ଆପଣଙ୍କ Google Maps ରିଭ୍ୟୁ ଲିଙ୍କ୍। କାର୍ଯ୍ୟକ୍ରମ ପରେ ବୁକିଂରେ ଥିବା “ରିଭ୍ୟୁ ମାଗନ୍ତୁ” ବଟନ୍ ଏହି ଲିଙ୍କ୍ ସହ ଧନ୍ୟବାଦ ବାର୍ତ୍ତା ପଠାଏ।',
   'Share free dates': 'ଖାଲି ତାରିଖ ପଠାନ୍ତୁ',
+  'Loading…': 'ଲୋଡ୍ ହେଉଛି…',
 };
 
 let current = 'en';

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { ActivityIndicator, View } from 'react-native';
 import { DEFAULT_SETTINGS, SEED } from './defaults';
 import { n, uid } from './utils';
 import { setLang } from './i18n';
@@ -148,7 +149,15 @@ export function StoreProvider({ children }) {
     };
   }, [state]);
 
-  if (!state) return null;
+  // While the saved data is read from the phone: a spinner instead of a blank screen. No text, since the
+  // language setting isn't loaded yet; colours are the light theme's (the theme isn't known yet either).
+  if (!state) {
+    return (
+      <View style={{ flex: 1, backgroundColor: '#ffffff', alignItems: 'center', justifyContent: 'center' }} accessibilityLabel="Loading">
+        <ActivityIndicator size="large" color="#5a2ee6" />
+      </View>
+    );
+  }
   return <Ctx.Provider value={{ ...state, ...api }}>{children}</Ctx.Provider>;
 }
 

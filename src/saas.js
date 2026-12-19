@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
+import { ActivityIndicator, AppState, Image, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import appConfig from '../app.json';
 import { useNavigation } from '@react-navigation/native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -708,6 +708,7 @@ function StoppedScreen({ reason, business, onRetry, onLogout, onErase }) {
 // Wraps the whole app. Nothing inside (screens, syncing) runs until the login check passes.
 export function AuthGate({ children }) {
   const store = useStore();
+  const c = useTheme();
   const [st, setSt] = useState(saasEnabled() ? { state: 'loading' } : { state: 'ok' });
   const [signup, setSignup] = useState(false);
   const [forgot, setForgot] = useState(false);
@@ -758,7 +759,17 @@ export function AuthGate({ children }) {
 
   if (st.state === 'ok' && !mismatch && info && Number(info.min_version_code) > VERSION_CODE) return <UpdateScreen info={info} />;
   if (st.state === 'ok' && !mismatch) return children;
-  if (st.state === 'loading') return <Full><Brand /></Full>;
+  if (st.state === 'loading') {
+    return (
+      <Full>
+        <Brand />
+        <View style={{ alignItems: 'center', gap: 10 }} accessibilityRole="progressbar" accessibilityLabel="Loading">
+          <ActivityIndicator size="large" color={c.accent} />
+          <T muted size={13.5}>Loading…</T>
+        </View>
+      </Full>
+    );
+  }
   if (st.state === 'login') {
     return signup
       ? <SignupScreen onDone={async () => { setSignup(false); await run(); }} onLogin={() => setSignup(false)} />

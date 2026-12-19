@@ -191,4 +191,5 @@ export const HI = {
   'Review link (optional)': 'रिव्यू लिंक (वैकल्पिक)',
   'Your Google Maps review link. After a programme, the “Ask for a review” button on the booking sends a thank-you with this link.': 'आपका Google Maps रिव्यू लिंक। कार्यक्रम के बाद बुकिंग पर “रिव्यू माँगें” बटन इस लिंक के साथ धन्यवाद संदेश भेजता है।',
   'Share free dates': 'खाली तारीख़ें भेजें',
+  'Loading…': 'लोड हो रहा है…',
 };
