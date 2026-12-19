@@ -42,6 +42,11 @@ function checkCredits(n, allowNegative) {
   if (!Number.isInteger(v) || v === 0 || Math.abs(v) > 100000 || (!allowNegative && v < 0)) throw new Problem(400, allowNegative ? 'Credits must be a whole number (use a minus sign to take credits away), not 0.' : 'Credits must be a whole number above 0.');
   return v;
 }
+// Credit history and online payments: the list sends the newest FIRST of each (one extra tells the page there are more),
+// then "Show more" asks for PAGE at a time.
+const FIRST = 10, PAGE = 50;
+const CREDIT_COLS = 'id,change,balance,reason,note,created_at';
+const PAY_COLS = 'id,credits,amount_paise,status,razorpay_payment_id,created_at,paid_at';
 const clean = (v, max = 200) => (v == null ? null : String(v).trim().slice(0, max) || null);
 
 export async function handle(req, env, fetchFn = fetch) {
@@ -85,13 +90,23 @@ export async function handle(req, env, fetchFn = fetch) {
     const a = body.action;
 
     if (a === 'list') {
-      const rows = await rest('businesses?select=*,accounts(user_id,username,created_at),devices(id,device_id,device_name,first_seen,last_seen),credit_log(id,change,balance,reason,note,created_at),payments(id,credits,amount_paise,status,razorpay_payment_id,created_at,paid_at)&order=created_at.desc&credit_log.order=created_at.desc&credit_log.limit=10&payments.order=created_at.desc&payments.limit=10');
+      const rows = await rest('businesses?select=*,accounts(user_id,username,created_at),devices(id,device_id,device_name,first_seen,last_seen),credit_log(' + CREDIT_COLS + '),payments(' + PAY_COLS + ')&order=created_at.desc&credit_log.order=created_at.desc,id.desc&credit_log.limit=' + (FIRST + 1) + '&payments.order=created_at.desc,id.desc&payments.limit=' + (FIRST + 1));
       const stats = await rest('rpc/admin_business_stats', { method: 'POST', body: {} });
       const settings = await rest('app_settings?id=eq.1&select=*');
       const rz = env.rzp || {};
       const razorpay = { keys: !!(rz.id && rz.secret), mode: rz.id ? (String(rz.id).startsWith('rzp_live_') ? 'live' : 'test') : null, webhook: !!rz.webhook };
       const revenue = await rest('rpc/admin_revenue', { method: 'POST', body: {} });
       return reply(200, { businesses: rows, stats: stats || [], settings: (settings && settings[0]) || {}, razorpay, revenue });
+    }
+
+    // Older credit history or online payments of one business, for "Show more" (the list sends only the newest).
+    if (a === 'history') {
+      if (!body.id) throw new Problem(400, 'Missing business.');
+      const table = body.kind === 'payments' ? 'payments' : 'credit_log';
+      const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
+      const rows = await rest(table + '?select=' + (table === 'payments' ? PAY_COLS : CREDIT_COLS) + '&business_id=eq.' + encodeURIComponent(body.id) +
+        '&order=created_at.desc,id.desc&offset=' + offset + '&limit=' + (PAGE + 1));
+      return reply(200, { rows: rows.slice(0, PAGE), more: rows.length > PAGE });
     }
 
     if (a === 'save_settings') {

@@ -313,7 +313,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   var cfg = { url: SUPABASE_URL || store.get('djk.admin.url') || '', key: SUPABASE_ANON_KEY || store.get('djk.admin.key') || '' };
   var session = null;
   var data = [], stats = {}, settings = {}, razorpay = {}, revenue = null;
-  var ui = { filter: 'all', selected: null, limit: 50, panel: null, share: null };
+  var ui = { filter: 'all', selected: null, limit: 50, panel: null, share: null, more: {} };
   var esc = function (v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
 
   function show(id, on) { $(id).hidden = !on; }
@@ -551,6 +551,34 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     $('listFoot').innerHTML = '<span>Showing ' + Math.min(ui.limit, rows.length) + ' of ' + rows.length + '</span>' + (rows.length > ui.limit ? '<button class="btn small" data-more>Show more</button>' : '');
   }
 
+  // Credit history / online payments of a business: the newest FIRST from the list, plus older pages loaded
+  // with "Show more" (kept in ui.more, so the 2-minute refresh doesn't drop them). Duplicates are removed by id,
+  // since new entries push older ones down between loads.
+  var FIRST = 10;
+  function history(b, key) {
+    var base = b[key] || [], extra = (ui.more[b.id] || {})[key];
+    var seen = {}, rows = base.slice(0, FIRST).concat(extra ? extra.rows : []).filter(function (r) { if (seen[r.id]) return false; seen[r.id] = 1; return true; });
+    rows.sort(function (x, y) { return new Date(y.created_at) - new Date(x.created_at) || (String(y.id) > String(x.id) ? 1 : -1); });
+    return { rows: rows, more: extra ? extra.more : base.length > FIRST, loading: !!(extra && extra.loading) };
+  }
+  function moreBtn(h, key) {
+    return h.more ? '<div><button class="btn small" data-act="more" data-kind="' + key + '"' + (h.loading ? ' disabled' : '') + '>' + (h.loading ? 'Loading…' : 'Show more') + '</button></div>' : '';
+  }
+  async function loadMore(b, key) {
+    var mine = ui.more[b.id] = ui.more[b.id] || {};
+    var cur = mine[key] || { rows: [], more: true };
+    var offset = history(b, key).rows.length;
+    mine[key] = Object.assign({}, cur, { loading: true }); renderDetail();
+    try {
+      var r = await admin('history', { id: b.id, kind: key === 'payments' ? 'payments' : 'credits', offset: offset });
+      mine[key] = { rows: cur.rows.concat(r.rows || []), more: !!r.more };
+    } catch (err) {
+      mine[key] = cur;
+      flash(/Unknown action/.test(err.message) ? 'Deploy the updated "admin" Edge Function to load older entries.' : err.message, 'err');
+    }
+    if (ui.selected === b.id) renderDetail();
+  }
+
   function renderDetail() {
     var b = data.find(function (x) { return x.id === ui.selected; });
     if (ui.panel && ui.panel.kind === 'new') { $('detail').innerHTML = newBusinessPanel(); bindPanel(); return; }
@@ -583,14 +611,23 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
         (b.blocked ? '<button class="btn primary" data-act="unblock">Unblock</button>' : '<button class="btn danger" data-act="block">Block</button>') +
       '</div>' +
       '<div id="panel"></div>' +
-      '<div class="sec"><h3>Credit history</h3>' + ((b.credit_log || []).length ? b.credit_log.map(function (l) {
-        var what = { topup: 'Top-up', free: 'Free', booking: 'Booking', refund: 'Refund (deleted in 24 h)', adjust: 'Correction' }[l.reason] || l.reason;
-        return '<div class="li"><span class="t">' + esc(what + (l.note ? ' · ' + l.note : '')) + ' <span class="note">· ' + esc(ago(l.created_at)) + '</span></span><span class="' + (l.change > 0 ? 'plus' : 'minus') + '">' + (l.change > 0 ? '+' : '−') + Math.abs(l.change) + ' → ' + l.balance + '</span></div>';
-      }).join('') : '<div class="li note">No credit changes yet.</div>') + '</div>' +
-      ((b.payments || []).length ? '<div class="sec"><h3>Online payments</h3>' + b.payments.map(function (p) {
-        var label = { paid: ['Paid', 'ok'], created: ['Not finished', 'warn'], expired: ['Expired', 'src'], cancelled: ['Cancelled', 'src'], failed: ['Failed', 'bad'] }[p.status] || [p.status, 'src'];
-        return '<div class="li"><span class="t"><b>₹' + esc(String(p.amount_paise / 100)) + ' · ' + esc(p.credits) + ' credits</b><small>' + esc(dayTime(p.paid_at || p.created_at)) + (p.razorpay_payment_id ? ' · ' + esc(p.razorpay_payment_id) : '') + '</small></span><span class="pill ' + label[1] + '">' + label[0] + '</span></div>';
-      }).join('') + '</div>' : '') +
+      (function () {
+        var h = history(b, 'credit_log');
+        return '<div class="sec"><h3>Credit history' + (h.rows.length ? ' · ' + h.rows.length + (h.more ? '+' : '') : '') + '</h3>' + (h.rows.length ? h.rows.map(function (l) {
+          var what = { topup: 'Top-up', free: 'Free', booking: 'Booking', refund: 'Refund (deleted in 24 h)', adjust: 'Correction' }[l.reason] || l.reason;
+          // Older entries show the date: "143 days ago" is hard to place.
+          var when = Date.now() - new Date(l.created_at).getTime() > 7 * DAY ? day(l.created_at) : ago(l.created_at);
+          return '<div class="li"><span class="t">' + esc(what + (l.note ? ' · ' + l.note : '')) + ' <span class="note" title="' + esc(dayTime(l.created_at)) + '">· ' + esc(when) + '</span></span><span class="' + (l.change > 0 ? 'plus' : 'minus') + '">' + (l.change > 0 ? '+' : '−') + Math.abs(l.change) + ' → ' + l.balance + '</span></div>';
+        }).join('') + moreBtn(h, 'credit_log') : '<div class="li note">No credit changes yet.</div>') + '</div>';
+      })() +
+      (function () {
+        var h = history(b, 'payments');
+        if (!h.rows.length) return '';
+        return '<div class="sec"><h3>Online payments · ' + h.rows.length + (h.more ? '+' : '') + '</h3>' + h.rows.map(function (p) {
+          var label = { paid: ['Paid', 'ok'], created: ['Not finished', 'warn'], expired: ['Expired', 'src'], cancelled: ['Cancelled', 'src'], failed: ['Failed', 'bad'] }[p.status] || [p.status, 'src'];
+          return '<div class="li"><span class="t"><b>₹' + esc(String(p.amount_paise / 100)) + ' · ' + esc(p.credits) + ' credits</b><small>' + esc(dayTime(p.paid_at || p.created_at)) + (p.razorpay_payment_id ? ' · ' + esc(p.razorpay_payment_id) : '') + '</small></span><span class="pill ' + label[1] + '">' + label[0] + '</span></div>';
+        }).join('') + moreBtn(h, 'payments') + '</div>';
+      })() +
       '<div class="sec"><h3>Logins · ' + logins.length + '</h3>' + (logins.map(function (a) {
         return '<div class="li"><span class="t"><b>' + esc(a.username) + '</b><small>Since ' + esc(day(a.created_at)) + '</small></span><span class="quick"><button class="btn small" data-act="reset" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Reset password</button><button class="btn small danger" data-act="dellogin" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Delete</button></span></div>';
       }).join('') || '<div class="li note">No login. Add one so the business can log in.</div>') +
@@ -716,6 +753,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     var act = btn.getAttribute('data-act');
     var run = async function (fn, msg) { btn.disabled = true; try { await fn(); await load(); flash(msg); } catch (err) { flash(err.message, 'err'); btn.disabled = false; } };
     if (act === 'close') { ui.selected = null; ui.panel = null; ui.share = null; renderList(); renderDetail(); }
+    if (act === 'more') loadMore(b, btn.getAttribute('data-kind'));
     if (act === 'credits' || act === 'adjust' || act === 'edit' || act === 'addlogin') openPanel(b, act);
     if (act === 'reset') openPanel(b, 'reset', { user: btn.getAttribute('data-user'), name: btn.getAttribute('data-name') });
     if (act === 'block' && confirm('Block ' + b.name + '? Their phones stop working the next time the app opens, or within 6 hours.')) run(function () { return admin('update_business', { id: b.id, blocked: true }); }, b.name + ' is blocked.');
