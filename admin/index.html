@@ -631,7 +631,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
         }).join('') + moreBtn(h, 'payments') + '</div>';
       })() +
       '<div class="sec"><h3>Logins · ' + logins.length + '</h3>' + (logins.map(function (a) {
-        return '<div class="li"><span class="t"><b>' + esc(a.username) + '</b><small>Since ' + esc(day(a.created_at)) + '</small></span><span class="quick"><button class="btn small" data-act="reset" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Reset password</button><button class="btn small danger" data-act="dellogin" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Delete</button></span></div>';
+        return '<div class="li"><span class="t"><b>' + esc(a.username) + '</b><small>Since ' + esc(day(a.created_at)) + '</small></span><span class="quick"><button class="btn small" data-act="rename" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Change username</button><button class="btn small" data-act="reset" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Reset password</button><button class="btn small danger" data-act="dellogin" data-user="' + esc(a.user_id) + '" data-name="' + esc(a.username) + '">Delete</button></span></div>';
       }).join('') || '<div class="li note">No login. Add one so the business can log in.</div>') +
       '<div><button class="btn small" data-act="addlogin">+ Add login</button></div></div>' +
       '<div class="sec"><h3>Phones · ' + (b.devices || []).length + '</h3>' + ((b.devices || []).slice().sort(function (x, y) { return new Date(y.last_seen) - new Date(x.last_seen); }).map(function (d) {
@@ -684,6 +684,17 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
         '<label class="f">Password<input name="password" minlength="8" required value="' + makePassword() + '"></label>',
         'Set password', async function (fd) { var pw = fd.get('password'); await admin('reset_password', { user_id: extra.user, password: pw }); ui.panel = null; ui.share = { id: b.id, username: extra.name, password: pw }; flash('Password changed.'); render(); });
     }
+    if (kind === 'rename') {
+      panelForm('Change username “' + esc(extra.name) + '”',
+        '<label class="f">New username<input name="username" required pattern="[a-zA-Z0-9][a-zA-Z0-9._\\-]{2,39}" autocomplete="off" value="' + esc(extra.name) + '"></label>' +
+        '<span class="note">The password stays the same, and phones already logged in keep working. The old username stops working for logging in, and as this business’s referral code.</span>',
+        'Change username', async function (fd) {
+          var u = String(fd.get('username')).trim().toLowerCase();
+          await admin('rename_login', { user_id: extra.user, username: u });
+          ui.panel = null; ui.share = { id: b.id, username: u, password: null };
+          await load(); flash('Username changed to ' + u + '.');
+        });
+    }
     if (kind === 'addlogin') {
       panelForm('Add a login',
         '<div class="grid2"><label class="f">Username<input name="username" required placeholder="manager.' + esc(String(b.name).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)) + '"></label><label class="f">Password<input name="password" minlength="8" required value="' + makePassword() + '"></label></div>',
@@ -719,12 +730,15 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
 
   // The login details to send to the business owner (shown once, after create, reset or a new login).
   function shareBox(el, bizName, username, password) {
-    var text = 'DJ Khata login for ' + bizName + '\nUsername: ' + username + '\nPassword: ' + password + '\n\nInstall the DJ Khata app and log in with these details.';
+    // No password: the username was changed (the password wasn't).
+    var text = password
+      ? 'DJ Khata login for ' + bizName + '\nUsername: ' + username + '\nPassword: ' + password + '\n\nInstall the DJ Khata app and log in with these details.'
+      : 'Your DJ Khata username for ' + bizName + ' is now: ' + username + '\nUse it the next time you log in. Your password has not changed.';
     var b = data.find(function (x) { return x.id === ui.selected; });
     var wa = b ? waLink(b.phone, text) : '';
     el.innerHTML = '<div class="share"><b>Send these login details to the business owner</b><pre>' + esc(text) + '</pre>' +
       '<div class="quick"><button class="btn small primary" data-copy>Copy</button><a class="btn small wa" target="_blank" rel="noopener" href="' + esc(wa || 'https://wa.me/?text=' + encodeURIComponent(text)) + '">Send on WhatsApp</a><button class="btn small" data-done>Done</button></div>' +
-      '<span class="note">The password is not shown again. If it is lost, use Reset password.</span></div>';
+      (password ? '<span class="note">The password is not shown again. If it is lost, use Reset password.</span>' : '') + '</div>';
     el.querySelector('[data-copy]').onclick = function () {
       var btn = this;
       (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { btn.textContent = 'Copied'; }, function () { var r = document.createRange(); r.selectNodeContents(el.querySelector('pre')); var s = getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = 'Press Ctrl+C'; });
@@ -757,6 +771,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     if (act === 'close') { ui.selected = null; ui.panel = null; ui.share = null; renderList(); renderDetail(); }
     if (act === 'more') loadMore(b, btn.getAttribute('data-kind'));
     if (act === 'credits' || act === 'adjust' || act === 'edit' || act === 'addlogin') openPanel(b, act);
+    if (act === 'rename') openPanel(b, 'rename', { user: btn.getAttribute('data-user'), name: btn.getAttribute('data-name') });
     if (act === 'reset') openPanel(b, 'reset', { user: btn.getAttribute('data-user'), name: btn.getAttribute('data-name') });
     if (act === 'block' && confirm('Block ' + b.name + '? Their phones stop working the next time the app opens, or within 6 hours.')) run(function () { return admin('update_business', { id: b.id, blocked: true }); }, b.name + ' is blocked.');
     if (act === 'unblock') run(function () { return admin('update_business', { id: b.id, blocked: false }); }, b.name + ' is unblocked.');

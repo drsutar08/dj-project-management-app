@@ -223,6 +223,36 @@ export async function handle(req, env, fetchFn = fetch) {
       return reply(200, { ok: true });
     }
 
+    // Change a login's username. The login stays the same Supabase user, so phones already logged in keep working
+    // (the app picks up the new name at its next check); the password is not changed.
+    if (a === 'rename_login') {
+      if (!body.user_id) throw new Problem(400, 'Missing login.');
+      const username = normUsername(body.username);
+      checkUsername(username);
+      const acc = (await rest('accounts?select=user_id,username&user_id=eq.' + encodeURIComponent(body.user_id)))[0];
+      if (!acc) throw new Problem(404, 'Login not found.');
+      if (acc.username === username) throw new Problem(400, 'That is already the username.');
+      const taken = await rest('accounts?select=user_id&username=eq.' + encodeURIComponent(username));
+      if (taken.length) throw new Problem(400, 'The username “' + username + '” is already used. Choose another.');
+      const user = 'users/' + encodeURIComponent(acc.user_id);
+      try {
+        await authAdmin(user, { method: 'PUT', body: { email: loginEmail(username), email_confirm: true, user_metadata: { username } } });
+      } catch (e) {
+        if (/already|registered|exists/i.test(e.message)) throw new Problem(400, 'The username “' + username + '” is already used. Choose another.');
+        throw e;
+      }
+      try {
+        await rest('accounts?user_id=eq.' + encodeURIComponent(acc.user_id), { method: 'PATCH', body: { username } });
+      } catch (e) {
+        // Put the login back to the old name, so login and username never disagree.
+        await authAdmin(user, { method: 'PUT', body: { email: loginEmail(acc.username), email_confirm: true, user_metadata: { username: acc.username } } }).catch(() => {});
+        throw e;
+      }
+      // A "Forgot password" code asked for under the old name can't be used any more.
+      await rest('password_resets?username=eq.' + encodeURIComponent(acc.username), { method: 'DELETE' }).catch(() => {});
+      return reply(200, { ok: true, username });
+    }
+
     if (a === 'reset_password') {
       if (!body.user_id) throw new Problem(400, 'Missing login.');
       checkPassword(body.password);
