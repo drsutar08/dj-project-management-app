@@ -17,7 +17,6 @@ create table if not exists public.businesses (
   phone       text,
   notes       text,
   blocked     boolean not null default false,
-  max_devices integer not null default 2 check (max_devices between 1 and 50),
   created_at  timestamptz not null default now()
 );
 
@@ -30,7 +29,7 @@ create table if not exists public.accounts (
 );
 create index if not exists accounts_business_idx on public.accounts(business_id);
 
--- Phones that have logged in. The phone limit counts these rows per business.
+-- Phones that have logged in, so the admin can see them. There is no phone limit.
 create table if not exists public.devices (
   id          bigserial primary key,
   business_id uuid not null references public.businesses(id) on delete cascade,
@@ -84,7 +83,7 @@ alter table public.booking_credits enable row level security;
 revoke all on public.businesses, public.accounts, public.devices, public.admins, public.credit_log, public.booking_credits from anon, authenticated;
 
 -- Called by the app on start and every few hours.
--- Checks the login's business is active and that this phone fits within the phone limit, and records the phone.
+-- Checks the login's business is active and records the phone (there is no phone limit).
 create or replace function public.app_check(p_device_id text, p_device_name text default null)
 returns jsonb
 language plpgsql
@@ -131,7 +130,6 @@ begin
     'business', v_biz.name,
     'business_id', v_biz.id,
     'username', v_acc.username,
-    'max_devices', v_biz.max_devices,
     'devices', v_count,
     'credits', v_biz.credits
   );
@@ -249,7 +247,7 @@ begin
 end;
 $$;
 
--- Called by the app on "Log out": frees this phone's place in the phone limit.
+-- Called by the app on "Log out": removes this phone from the business's list.
 create or replace function public.app_release(p_device_id text)
 returns jsonb
 language plpgsql
@@ -384,8 +382,8 @@ begin
     end if;
   end if;
 
-  insert into public.businesses (name, owner_name, phone, source, max_devices, referred_by, referral_rewarded)
-  values (left(trim(p_business_name), 120), left(nullif(trim(p_owner_name), ''), 120), left(nullif(trim(p_phone), ''), 60), 'signup', 50, v_ref, v_ref is null or v_bonus = 0)
+  insert into public.businesses (name, owner_name, phone, source, referred_by, referral_rewarded)
+  values (left(trim(p_business_name), 120), left(nullif(trim(p_owner_name), ''), 120), left(nullif(trim(p_phone), ''), 60), 'signup', v_ref, v_ref is null or v_bonus = 0)
   returning * into v_biz;
   insert into public.accounts (user_id, business_id, username) values (v_uid, v_biz.id, v_username);
   if v_free > 0 then
@@ -832,3 +830,7 @@ revoke all on function public.keep_business_name() from public, anon, authentica
 drop trigger if exists keep_business_name on public.businesses;
 create trigger keep_business_name before delete on public.businesses
   for each row execute function public.keep_business_name();
+
+-- There is no phone limit (every phone is accepted and listed for the admin), so the unused setting is removed.
+-- Deploy the updated "admin" Edge Function before running this, as older versions still send it.
+alter table public.businesses drop column if exists max_devices;

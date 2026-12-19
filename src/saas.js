@@ -13,8 +13,8 @@ import { SAAS_ANON_KEY, SAAS_URL } from './saasConfig';
 
 // ---------- DJ Khata logins (SaaS licence control) ----------
 // The DJ Khata owner creates each business and its login in the admin panel (admin/index.html).
-// The app asks for that login, then checks with the server that the business isn't blocked and that this
-// phone fits within the business's phone limit. Business data stays on the phone, as before.
+// The app asks for that login, then checks with the server that the business isn't blocked, and records this
+// phone (there is no phone limit). Business data stays on the phone, as before.
 
 export const LOGIN_DOMAIN = 'djkhata.app'; // keep the same as in supabase/functions/admin/index.js
 const SESSION_KEY = 'djk.session.v1';
@@ -134,7 +134,7 @@ async function rpc(fn, body, session) {
 }
 
 // Asks the server whether this login may use the app on this phone.
-// state: ok | login | blocked | device_limit | no_business | offline_expired
+// state: ok | login | blocked | no_business | offline_expired
 export async function checkAccess() {
   const session = await readSession();
   if (!session || !session.refresh_token) return { state: 'login' };
@@ -146,14 +146,14 @@ export async function checkAccess() {
     if (!r.ok || !r.data) return offlineOr(s);
     const d = r.data;
     if (d.ok) {
-      const next = { ...s, business: d.business, businessId: d.business_id, username: d.username || s.username, maxDevices: d.max_devices, devices: d.devices, credits: d.credits, lastOkAt: Date.now(), lastCheckAt: Date.now() };
+      const next = { ...s, business: d.business, businessId: d.business_id, username: d.username || s.username, devices: d.devices, credits: d.credits, lastOkAt: Date.now(), lastCheckAt: Date.now() };
       await saveSession(next);
       creditsChanged();
       return { state: 'ok', session: next };
     }
     if (d.reason === 'signed_out') { await clearSession(); return { state: 'login', note: 'Please log in again.' }; }
     await saveSession({ ...s, lastCheckAt: Date.now() });
-    return { state: d.reason || 'blocked', business: d.business || s.business, maxDevices: d.max_devices, session: s };
+    return { state: d.reason || 'blocked', business: d.business || s.business, session: s };
   } catch (e) {
     return offlineOr(session);
   }
@@ -348,7 +348,7 @@ export function useCredits() {
   return info;
 }
 
-// Log out: frees this phone's place in the phone limit (when online) and forgets the login. Data stays.
+// Log out: removes this phone from the business's list (when online) and forgets the login. Data stays.
 export async function signOut() {
   const session = await readSession();
   if (session && session.refresh_token) {

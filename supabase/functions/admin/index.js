@@ -32,11 +32,6 @@ function checkUsername(u) {
 function checkPassword(p) {
   if (typeof p !== 'string' || p.length < MIN_PASSWORD) throw new Problem(400, 'Password must be at least ' + MIN_PASSWORD + ' characters.');
 }
-function checkMax(n) {
-  const v = Number(n);
-  if (!Number.isInteger(v) || v < 1 || v > 50) throw new Problem(400, 'Phone limit must be a whole number from 1 to 50.');
-  return v;
-}
 function checkCredits(n, allowNegative) {
   const v = Number(n);
   if (!Number.isInteger(v) || v === 0 || Math.abs(v) > 100000 || (!allowNegative && v < 0)) throw new Problem(400, allowNegative ? 'Credits must be a whole number (use a minus sign to take credits away), not 0.' : 'Credits must be a whole number above 0.');
@@ -169,14 +164,13 @@ export async function handle(req, env, fetchFn = fetch) {
       const username = normUsername(body.username);
       checkUsername(username);
       checkPassword(body.password);
-      const max = 50; // no phone limit
       const free = body.free_credits == null || body.free_credits === '' ? 0 : Number(body.free_credits);
       if (!Number.isInteger(free) || free < 0 || free > 1000) throw new Problem(400, 'Free bookings must be a whole number from 0 to 1000.');
       const taken = await rest('accounts?select=user_id&username=eq.' + encodeURIComponent(username));
       if (taken.length) throw new Problem(400, 'The username “' + username + '” is already used. Choose another.');
       const [biz] = await rest('businesses', {
         method: 'POST', headers: { Prefer: 'return=representation' },
-        body: { name, owner_name: clean(body.owner_name, 120), phone: clean(body.phone, 60), notes: clean(body.notes, 1000), max_devices: max, source: 'admin' },
+        body: { name, owner_name: clean(body.owner_name, 120), phone: clean(body.phone, 60), notes: clean(body.notes, 1000), source: 'admin' },
       });
       try {
         // Credits first: if the login then fails, deleting the business removes everything it created.
@@ -197,7 +191,6 @@ export async function handle(req, env, fetchFn = fetch) {
       if ('phone' in body) patch.phone = clean(body.phone, 60);
       if ('notes' in body) patch.notes = clean(body.notes, 1000);
       if ('blocked' in body) patch.blocked = !!body.blocked;
-      if ('max_devices' in body) patch.max_devices = checkMax(body.max_devices);
       if (!Object.keys(patch).length) throw new Problem(400, 'Nothing to change.');
       const rows = await rest('businesses?id=eq.' + encodeURIComponent(body.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: patch });
       if (!rows.length) throw new Problem(404, 'Business not found.');
