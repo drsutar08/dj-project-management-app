@@ -16,14 +16,14 @@ Everything the server needs is in this folder. The app and the admin panel only 
 | `businesses` | Each business: name, owner, mobile, how it joined (`signup` or `admin`), blocked, credits left. |
 | `accounts` | Logins (username → business). |
 | `devices` | Every phone that used the app, with last use. No limit. |
-| `credit_log` | Every credit change: free, top-up, booking, refund, correction. |
+| `credit_log` | Every credit change: free, top-up, booking, refund, correction. Kept (with the business name) when a business is deleted. |
 | `booking_credits` | Which booking used a credit (so it is charged once and refunded once). |
 | `app_settings` | Your price per credit, packs, UPI ID, WhatsApp, free credits for new sign-ups, and whether online payment is on. |
 | `cloud_records` | Cloud sync: one row per booking, staff member, payment, expense, stock item and stock move, plus the business settings. |
 | `free_credit_phones` | Phones that were given free credits. Kept after Log out, so signing up again on the same phone gives no more. |
 | Storage bucket `photos` | Booking documents, expense bill photos, logos and signatures. Private: one folder per business (its id), readable only by that business's logins. |
 | `password_resets` | One-time codes for Forgot password (hashed, 10 minutes). |
-| `payments` | Each online payment: business, credits, amount, Razorpay link and payment id, status (created, paid, expired…). |
+| `payments` | Each online payment: business, credits, amount, Razorpay link and payment id, status (created, paid, expired…). Kept (with the business name) when a business is deleted. |
 | `admins` | Who can use the admin panel. |
 
 | Function | Used by | Does |

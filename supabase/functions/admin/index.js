@@ -214,9 +214,21 @@ export async function handle(req, env, fetchFn = fetch) {
 
     if (a === 'delete_business') {
       if (!body.id) throw new Problem(400, 'Missing business.');
-      const logins = await rest('accounts?select=user_id&business_id=eq.' + encodeURIComponent(body.id));
-      for (const l of logins) await authAdmin('users/' + encodeURIComponent(l.user_id), { method: 'DELETE' });
-      await rest('businesses?id=eq.' + encodeURIComponent(body.id), { method: 'DELETE' });
+      const id = encodeURIComponent(body.id);
+      // Block first, so a delete that stops halfway leaves a blocked business (no one can use it) that can be deleted again,
+      // never a working business with some of its logins gone.
+      const found = await rest('businesses?id=eq.' + id, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: { blocked: true } });
+      if (!found.length) throw new Problem(404, 'Business not found.');
+      const logins = await rest('accounts?select=user_id&business_id=eq.' + id);
+      try {
+        for (const l of logins) {
+          // A login that is already gone (from an earlier try) is fine.
+          await authAdmin('users/' + encodeURIComponent(l.user_id), { method: 'DELETE' }).catch((e) => { if (!/not.?found|404/i.test(e.message)) throw e; });
+        }
+        await rest('businesses?id=eq.' + id, { method: 'DELETE' });
+      } catch (e) {
+        throw new Problem(502, 'The delete stopped halfway (' + e.message + '). The business is blocked, so it can’t be used. Press Delete business again to finish.');
+      }
       return reply(200, { ok: true });
     }
 

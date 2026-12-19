@@ -48,7 +48,8 @@ alter table public.businesses add column if not exists credits integer not null 
 -- Every change to a business's credits: top-ups, free credits, bookings, refunds and corrections.
 create table if not exists public.credit_log (
   id          bigserial primary key,
-  business_id uuid not null references public.businesses(id) on delete cascade,
+  -- Kept when the business is deleted (set to null, with its name saved in business_name): see the end of this file.
+  business_id uuid references public.businesses(id) on delete set null,
   change      integer not null,
   balance     integer not null,
   reason      text not null check (reason in ('topup', 'free', 'booking', 'refund', 'adjust')),
@@ -233,9 +234,14 @@ begin
   if p_reason not in ('topup', 'free', 'adjust') then
     raise exception 'Unknown reason.';
   end if;
-  update public.businesses set credits = credits + p_change where id = p_business_id returning * into v_biz;
+  -- A correction may not take the balance below 0.
+  update public.businesses set credits = credits + p_change where id = p_business_id and credits + p_change >= 0 returning * into v_biz;
   if not found then
-    raise exception 'Business not found.';
+    select * into v_biz from public.businesses where id = p_business_id;
+    if not found then
+      raise exception 'Business not found.';
+    end if;
+    raise exception 'Only % credit(s) left, so you can take away at most %.', v_biz.credits, greatest(v_biz.credits, 0);
   end if;
   insert into public.credit_log (business_id, change, balance, reason, note)
   values (v_biz.id, p_change, v_biz.credits, p_reason, left(p_note, 300));
@@ -411,7 +417,8 @@ alter table public.app_settings add column if not exists online_payments boolean
 -- One row per "Pay now" in the app. The server works out the amount from your price, never the phone.
 create table if not exists public.payments (
   id                  uuid primary key default gen_random_uuid(),
-  business_id         uuid not null references public.businesses(id) on delete cascade,
+  -- Kept when the business is deleted, for revenue and GST records: see the end of this file.
+  business_id         uuid references public.businesses(id) on delete set null,
   user_id             uuid references auth.users(id) on delete set null,
   credits             integer not null check (credits between 1 and 10000),
   amount_paise        integer not null check (amount_paise >= 100),
@@ -449,6 +456,10 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'amount_mismatch');
   end if;
   update public.payments set status = 'paid', paid_at = now(), razorpay_payment_id = p_razorpay_payment_id where id = p_id;
+  -- The business was deleted after starting this payment: keep the payment as paid (the money came in), add no credits.
+  if v_pay.business_id is null then
+    return jsonb_build_object('ok', false, 'reason', 'business_deleted');
+  end if;
   update public.businesses set credits = credits + v_pay.credits where id = v_pay.business_id returning * into v_biz;
   insert into public.credit_log (business_id, change, balance, reason, note)
   values (v_biz.id, v_pay.credits, v_biz.credits, 'topup',
@@ -782,3 +793,42 @@ $$;
 
 revoke all on function public.admin_business_stats() from public, anon, authenticated;
 grant execute on function public.admin_business_stats() to service_role;
+
+-- Deleting a business keeps its payments and credit history, so revenue and GST records stay complete.
+-- The rows lose their link to the business (business_id becomes null) and keep the business's name.
+alter table public.payments   add column if not exists business_name text;
+alter table public.credit_log add column if not exists business_name text;
+alter table public.payments   alter column business_id drop not null;
+alter table public.credit_log alter column business_id drop not null;
+do $do$
+declare r record;
+begin
+  -- Replace the old "delete with the business" links with "keep, unlinked".
+  for r in
+    select c.conname, c.conrelid::regclass as tbl
+    from pg_constraint c
+    where c.contype = 'f' and c.confrelid = 'public.businesses'::regclass and c.confdeltype = 'c'
+      and c.conrelid in ('public.payments'::regclass, 'public.credit_log'::regclass)
+  loop
+    execute format('alter table %s drop constraint %I', r.tbl, r.conname);
+    execute format('alter table %s add constraint %I foreign key (business_id) references public.businesses(id) on delete set null', r.tbl, r.conname);
+  end loop;
+end
+$do$;
+
+create or replace function public.keep_business_name()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  update public.payments   set business_name = old.name where business_id = old.id;
+  update public.credit_log set business_name = old.name where business_id = old.id;
+  return old;
+end;
+$$;
+revoke all on function public.keep_business_name() from public, anon, authenticated;
+drop trigger if exists keep_business_name on public.businesses;
+create trigger keep_business_name before delete on public.businesses
+  for each row execute function public.keep_business_name();

@@ -363,13 +363,21 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     session = { access_token: d.access_token, refresh_token: d.refresh_token, expires_at: d.expires_at || Math.floor(Date.now() / 1000) + (d.expires_in || 3600), email: (d.user && d.user.email) || (session && session.email) };
     store.set('djk.admin.session', JSON.stringify(session));
   }
+  // A refresh token works only once, so calls that need a new token at the same time
+  // (the 2-minute refresh and a click) share one renewal instead of each trying, which logged you out.
+  var renewing = null;
   async function token() {
     if (session && session.expires_at - 60 > Date.now() / 1000) return session.access_token;
     if (!session) return null;
-    var r = await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
-    if (!r.ok) { logout(); return null; }
-    saveSession(r.data);
-    return session.access_token;
+    if (!renewing) {
+      renewing = (async function () {
+        var r = await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+        if (!r.ok) { logout(); return null; }
+        saveSession(r.data);
+        return session.access_token;
+      })().finally(function () { renewing = null; });
+    }
+    return renewing;
   }
   async function admin(action, extra) {
     var t = await token();
@@ -590,7 +598,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
       '<div class="sec"><h3>Phones · ' + (b.devices || []).length + '</h3>' + ((b.devices || []).slice().sort(function (x, y) { return new Date(y.last_seen) - new Date(x.last_seen); }).map(function (d) {
         return '<div class="li"><span class="t"><b>' + esc(d.device_name || 'Phone') + '</b><small>Last used ' + esc(ago(d.last_seen)) + ' · first ' + esc(day(d.first_seen)) + '</small></span><button class="btn small danger" data-act="deldevice" data-id="' + esc(d.id) + '" data-name="' + esc(d.device_name || 'this phone') + '">Remove</button></div>';
       }).join('') || '<div class="li note">No phone has opened the app yet.</div>') + '</div>' +
-      '<div class="sec"><h3>Danger zone</h3><div class="li"><span class="t note">Deleting removes the business, its logins and phones. Data on their phones is not touched.</span><button class="btn small danger" data-act="delbiz">Delete business</button></div></div>';
+      '<div class="sec"><h3>Danger zone</h3><div class="li"><span class="t note">Deleting removes the business, its logins and phones. Its payments and credit history are kept for your revenue records. Data on their phones is not touched.</span><button class="btn small danger" data-act="delbiz">Delete business</button></div></div>';
     $('detail').innerHTML = html;
     if (ui.share && ui.share.id === b.id) shareBox($('panel'), b.name, ui.share.username, ui.share.password);
     else if (ui.panel && ui.panel.id === b.id) openPanel(b, ui.panel.kind, ui.panel.extra);
@@ -716,7 +724,10 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     if (act === 'dellogin' && confirm('Delete the login “' + btn.getAttribute('data-name') + '”? Phones using it are asked to log in again.')) run(function () { return admin('delete_login', { user_id: btn.getAttribute('data-user') }); }, 'Login deleted.');
     if (act === 'delbiz') {
       var typed = prompt('This deletes ' + b.name + ', its logins and phones. Their data on their phones is not touched, but they can no longer log in.\n\nType the business name to confirm:');
-      if (typed != null && typed.trim() === b.name) { ui.selected = null; run(function () { return admin('delete_business', { id: b.id }); }, b.name + ' deleted.'); }
+      if (typed != null && typed.trim() === b.name) { ui.selected = null; run(async function () {
+        // If it stops halfway the business is left blocked: reload so the list shows that.
+        try { await admin('delete_business', { id: b.id }); } catch (err) { ui.selected = b.id; await load(); throw err; }
+      }, b.name + ' deleted.'); }
       else if (typed != null) flash('The name didn’t match, so nothing was deleted.', 'err');
     }
   });
