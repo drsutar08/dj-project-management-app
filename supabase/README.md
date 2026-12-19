@@ -25,6 +25,7 @@ Everything the server needs is in this folder. The app and the admin panel only 
 | `password_resets` | One-time codes for Forgot password (hashed, 10 minutes). |
 | `payments` | Each online payment: business, credits, amount, Razorpay link and payment id, status (created, paid, expired…). Kept (with the business name) when a business is deleted. |
 | `admins` | Who can use the admin panel. |
+| `admin_log` | Every change made in the admin panel: which admin, when, which business and what changed (Activity tab). Passwords are never stored. |
 
 | Function | Used by | Does |
 |---|---|---|

@@ -834,3 +834,20 @@ create trigger keep_business_name before delete on public.businesses
 -- There is no phone limit (every phone is accepted and listed for the admin), so the unused setting is removed.
 -- Deploy the updated "admin" Edge Function before running this, as older versions still send it.
 alter table public.businesses drop column if exists max_devices;
+
+-- ---------- Admin activity: every change made in the admin panel, who made it and when ----------
+-- Written only by the admin Edge Function. Passwords are never stored here.
+create table if not exists public.admin_log (
+  id            bigserial primary key,
+  admin_id      uuid references auth.users(id) on delete set null,
+  admin_email   text,
+  action        text not null,
+  business_id   uuid references public.businesses(id) on delete set null,
+  business_name text,
+  detail        text,
+  created_at    timestamptz not null default now()
+);
+create index if not exists admin_log_created_idx on public.admin_log(created_at desc);
+create index if not exists admin_log_business_idx on public.admin_log(business_id, created_at desc);
+alter table public.admin_log enable row level security;
+revoke all on public.admin_log from anon, authenticated;

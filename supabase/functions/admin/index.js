@@ -84,17 +84,42 @@ export async function handle(req, env, fetchFn = fetch) {
     const body = await req.json().catch(() => ({}));
     const a = body.action;
 
-    // A small marker that changes when a business joins or is deleted, credits change, a payment starts or settings
-    // are saved. The panel checks it every 2 minutes and reloads everything only when it has changed.
+    // Admin activity (Activity tab): one row per change, with who made it. Passwords are never written here.
+    // Recording never makes the action itself fail, for example before schema.sql has added the table.
+    const record = (action, businessId, businessName, detail) => rest('admin_log', {
+      method: 'POST',
+      body: { admin_id: me.id, admin_email: me.email || null, action, business_id: businessId || null, business_name: businessName || null, detail: detail ? String(detail).slice(0, 500) : null },
+    }).catch(() => {});
+    const nameOf = async (id) => (((await rest('businesses?select=name&id=eq.' + encodeURIComponent(id)).catch(() => [])) || [])[0] || {}).name || null;
+    const loginOf = async (userId) => ((await rest('accounts?select=username,business_id,businesses(name)&user_id=eq.' + encodeURIComponent(userId)).catch(() => [])) || [])[0] || null;
+
+    // A small marker that changes when a business joins or is deleted, credits change, a payment starts, settings
+    // are saved or another admin changes something. The panel checks it every 2 minutes and reloads only when it changed.
     const stampNow = async () => {
-      const [biz, log, pay, set] = await Promise.all([
+      const [biz, log, pay, set, act] = await Promise.all([
         rest('businesses?select=id'),
         rest('credit_log?select=id&order=id.desc&limit=1'),
         rest('payments?select=id,status&order=created_at.desc&limit=1'),
         rest('app_settings?id=eq.1&select=updated_at'),
+        rest('admin_log?select=id&order=id.desc&limit=1').catch(() => []),
       ]);
-      return [biz.length, (log[0] || {}).id, (pay[0] || {}).id, (pay[0] || {}).status, (set[0] || {}).updated_at].join('|');
+      return [biz.length, (log[0] || {}).id, (pay[0] || {}).id, (pay[0] || {}).status, (set[0] || {}).updated_at, (act[0] || {}).id].join('|');
     };
+
+    // The Activity tab: newest first, PAGE at a time; optionally only one business.
+    if (a === 'activity') {
+      const offset = Math.max(0, Math.floor(Number(body.offset) || 0));
+      let rows;
+      try {
+        rows = await rest('admin_log?select=id,admin_email,action,business_id,business_name,detail,created_at' +
+          (body.business_id ? '&business_id=eq.' + encodeURIComponent(body.business_id) : '') +
+          '&order=id.desc&offset=' + offset + '&limit=' + (PAGE + 1));
+      } catch (e) {
+        if (/admin_log|relation|schema cache/i.test(e.message)) throw new Problem(400, 'Run the updated schema.sql in Supabase to start recording admin activity.');
+        throw e;
+      }
+      return reply(200, { rows: rows.slice(0, PAGE), more: rows.length > PAGE });
+    }
 
     if (a === 'ping') return reply(200, { stamp: await stampNow() });
 
@@ -155,6 +180,14 @@ export async function handle(req, env, fetchFn = fetch) {
       if ('seller_gstin' in body) { const v = clean(body.seller_gstin, 15); if (v && !/^[0-9]{2}[A-Z0-9]{13}$/.test(v.toUpperCase())) throw new Problem(400, 'A GSTIN has 15 letters and numbers, like 21ABCDE1234F1Z5.'); patch.seller_gstin = v ? v.toUpperCase() : null; }
       if ('gst_percent' in body) { const v = Number(body.gst_percent); if (!(v >= 0 && v <= 28)) throw new Problem(400, 'GST must be between 0 and 28 percent.'); patch.gst_percent = v; }
       await rest('app_settings?id=eq.1', { method: 'PATCH', body: patch });
+      // Only what actually changed; short values show old → new, long texts just their name.
+      const same = (x, y) => JSON.stringify(x == null ? null : x) === JSON.stringify(y == null ? null : y) || (x != null && y != null && Number(x) === Number(y));
+      const changed = Object.keys(patch).filter((k) => k !== 'updated_at' && k !== 'announcement_id' && !same(patch[k], current[k])).map((k) => {
+        const label = k.replace(/_/g, ' ');
+        const short = (v) => v == null || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : String(v);
+        return ['announcement', 'note', 'update_note', 'seller_address'].includes(k) ? label : label + ' ' + short(current[k]) + ' → ' + short(patch[k]);
+      });
+      if (changed.length) await record('save_settings', null, null, changed.join(' · '));
       return reply(200, { ok: true });
     }
 
@@ -180,6 +213,7 @@ export async function handle(req, env, fetchFn = fetch) {
         await rest('businesses?id=eq.' + biz.id, { method: 'DELETE' }).catch(() => {});
         throw e;
       }
+      await record('create_business', biz.id, name, 'Login ' + username + (free > 0 ? ' · ' + free + ' free credits' : ''));
       return reply(200, { ok: true, business_id: biz.id });
     }
 
@@ -192,8 +226,14 @@ export async function handle(req, env, fetchFn = fetch) {
       if ('notes' in body) patch.notes = clean(body.notes, 1000);
       if ('blocked' in body) patch.blocked = !!body.blocked;
       if (!Object.keys(patch).length) throw new Problem(400, 'Nothing to change.');
+      const before = ((await rest('businesses?select=name,owner_name,phone,notes,blocked&id=eq.' + encodeURIComponent(body.id))) || [])[0];
+      if (!before) throw new Problem(404, 'Business not found.');
       const rows = await rest('businesses?id=eq.' + encodeURIComponent(body.id), { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: patch });
       if (!rows.length) throw new Problem(404, 'Business not found.');
+      if ('blocked' in patch && patch.blocked !== before.blocked) await record(patch.blocked ? 'block' : 'unblock', body.id, rows[0].name, null);
+      const edits = ['name', 'owner_name', 'phone', 'notes'].filter((k) => k in patch && (patch[k] || null) !== (before[k] || null))
+        .map((k) => (k === 'notes' ? 'notes' : k.replace('_', ' ') + ' ' + (before[k] || '—') + ' → ' + (patch[k] || '—')));
+      if (edits.length) await record('edit_business', body.id, rows[0].name, edits.join(' · '));
       return reply(200, { ok: true });
     }
 
@@ -202,6 +242,8 @@ export async function handle(req, env, fetchFn = fetch) {
       const reason = body.reason === 'adjust' ? 'adjust' : body.reason === 'free' ? 'free' : 'topup';
       const change = checkCredits(body.amount, reason === 'adjust');
       const r = await rest('rpc/admin_add_credits', { method: 'POST', body: { p_business_id: body.id, p_change: change, p_reason: reason, p_note: clean(body.note, 300) } });
+      await record(reason === 'adjust' ? 'correct_credits' : 'add_credits', body.id, await nameOf(body.id),
+        (change > 0 ? '+' : '') + change + ' credits' + (r && r.credits != null ? ' → ' + r.credits + ' left' : '') + (clean(body.note, 300) ? ' · ' + clean(body.note, 300) : ''));
       return reply(200, { ok: true, credits: r && r.credits });
     }
 
@@ -213,6 +255,7 @@ export async function handle(req, env, fetchFn = fetch) {
       const taken = await rest('accounts?select=user_id&username=eq.' + encodeURIComponent(username));
       if (taken.length) throw new Problem(400, 'The username “' + username + '” is already used. Choose another.');
       await addLogin(body.business_id, username, body.password);
+      await record('add_login', body.business_id, await nameOf(body.business_id), username);
       return reply(200, { ok: true });
     }
 
@@ -222,7 +265,7 @@ export async function handle(req, env, fetchFn = fetch) {
       if (!body.user_id) throw new Problem(400, 'Missing login.');
       const username = normUsername(body.username);
       checkUsername(username);
-      const acc = (await rest('accounts?select=user_id,username&user_id=eq.' + encodeURIComponent(body.user_id)))[0];
+      const acc = (await rest('accounts?select=user_id,username,business_id,businesses(name)&user_id=eq.' + encodeURIComponent(body.user_id)))[0];
       if (!acc) throw new Problem(404, 'Login not found.');
       if (acc.username === username) throw new Problem(400, 'That is already the username.');
       const taken = await rest('accounts?select=user_id&username=eq.' + encodeURIComponent(username));
@@ -243,6 +286,7 @@ export async function handle(req, env, fetchFn = fetch) {
       }
       // A "Forgot password" code asked for under the old name can't be used any more.
       await rest('password_resets?username=eq.' + encodeURIComponent(acc.username), { method: 'DELETE' }).catch(() => {});
+      await record('rename_login', acc.business_id, (acc.businesses || {}).name, acc.username + ' → ' + username);
       return reply(200, { ok: true, username });
     }
 
@@ -250,18 +294,24 @@ export async function handle(req, env, fetchFn = fetch) {
       if (!body.user_id) throw new Problem(400, 'Missing login.');
       checkPassword(body.password);
       await authAdmin('users/' + encodeURIComponent(body.user_id), { method: 'PUT', body: { password: body.password } });
+      const l = await loginOf(body.user_id);
+      await record('reset_password', l && l.business_id, l && (l.businesses || {}).name, l ? l.username : null); // never the password
       return reply(200, { ok: true });
     }
 
     if (a === 'delete_login') {
       if (!body.user_id) throw new Problem(400, 'Missing login.');
+      const l = await loginOf(body.user_id); // read before the delete removes it
       await authAdmin('users/' + encodeURIComponent(body.user_id), { method: 'DELETE' });
+      await record('delete_login', l && l.business_id, l && (l.businesses || {}).name, l ? l.username : null);
       return reply(200, { ok: true });
     }
 
     if (a === 'remove_device') {
       if (!body.id) throw new Problem(400, 'Missing phone.');
+      const d = ((await rest('devices?select=device_name,business_id,businesses(name)&id=eq.' + encodeURIComponent(body.id)).catch(() => [])) || [])[0];
       await rest('devices?id=eq.' + encodeURIComponent(body.id), { method: 'DELETE' });
+      if (d) await record('remove_device', d.business_id, (d.businesses || {}).name, d.device_name || 'Phone');
       return reply(200, { ok: true });
     }
 
@@ -282,6 +332,7 @@ export async function handle(req, env, fetchFn = fetch) {
       } catch (e) {
         throw new Problem(502, 'The delete stopped halfway (' + e.message + '). The business is blocked, so it can’t be used. Press Delete business again to finish.');
       }
+      await record('delete_business', null, found[0].name, logins.length + ' login' + (logins.length === 1 ? '' : 's') + ' removed');
       return reply(200, { ok: true });
     }
 

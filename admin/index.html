@@ -189,6 +189,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
       <button role="tab" id="tabBiz" aria-selected="true">Businesses</button>
       <button role="tab" id="tabRev" aria-selected="false">Revenue</button>
       <button role="tab" id="tabPay" aria-selected="false">Settings</button>
+      <button role="tab" id="tabAct" aria-selected="false">Activity</button>
     </nav>
     <div class="who"><span id="whoName"></span><button class="btn small" id="refresh" title="Load the latest numbers">Refresh</button><button class="btn small" id="logout">Log out</button></div>
   </header>
@@ -223,6 +224,12 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   <section id="viewRev" hidden>
     <div class="page" style="max-width:1000px">
       <div class="card" id="revCard"></div>
+    </div>
+  </section>
+
+  <section id="viewAct" hidden>
+    <div class="page" style="max-width:1100px">
+      <div class="card" id="actCard"></div>
     </div>
   </section>
 
@@ -421,6 +428,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
       revenue = d.revenue || null;
       auto.stamp = d.stamp || null; auto.at = Date.now();
       if (!$('viewRev').hidden) renderRevenue();
+      if (!$('viewAct').hidden) loadActivity(true);
       if (ui.selected && !data.some(function (b) { return b.id === ui.selected; })) ui.selected = null;
       render();
     } catch (e) {
@@ -610,6 +618,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
         '<button class="btn" data-act="adjust">Correct</button>' +
         (logins.length ? '<button class="btn" data-act="reset" data-user="' + esc(logins[0].user_id) + '" data-name="' + esc(logins[0].username) + '">Reset password</button>' : '') +
         '<button class="btn" data-act="edit">Edit</button>' +
+        '<button class="btn" data-act="activity" title="Changes made to this business in the admin panel">Activity</button>' +
         (b.blocked ? '<button class="btn primary" data-act="unblock">Unblock</button>' : '<button class="btn danger" data-act="block">Block</button>') +
       '</div>' +
       '<div id="panel"></div>' +
@@ -770,6 +779,7 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
     var run = async function (fn, msg) { btn.disabled = true; try { await fn(); await load(); flash(msg); } catch (err) { flash(err.message, 'err'); btn.disabled = false; } };
     if (act === 'close') { ui.selected = null; ui.panel = null; ui.share = null; renderList(); renderDetail(); }
     if (act === 'more') loadMore(b, btn.getAttribute('data-kind'));
+    if (act === 'activity') { acts.biz = b.id; acts.bizName = b.name; tab('act'); window.scrollTo(0, 0); }
     if (act === 'credits' || act === 'adjust' || act === 'edit' || act === 'addlogin') openPanel(b, act);
     if (act === 'rename') openPanel(b, 'rename', { user: btn.getAttribute('data-user'), name: btn.getAttribute('data-name') });
     if (act === 'reset') openPanel(b, 'reset', { user: btn.getAttribute('data-user'), name: btn.getAttribute('data-name') });
@@ -816,6 +826,47 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
       '<p class="note" style="margin:0">Credits sold counts online payments and credits you added by hand (top-ups). Free and referral credits are not counted.</p>';
   }
 
+  // ---- Activity: every change made in this panel, who made it and when ----
+  var acts = { rows: [], more: false, loading: false, biz: null, bizName: '', error: '' };
+  var ACT_LABEL = {
+    create_business: 'Created business', edit_business: 'Edited details', block: 'Blocked', unblock: 'Unblocked',
+    add_credits: 'Added credits', correct_credits: 'Corrected credits', add_login: 'Added login', rename_login: 'Changed username',
+    reset_password: 'Reset password', delete_login: 'Deleted login', remove_device: 'Removed phone', delete_business: 'Deleted business',
+    save_settings: 'Changed settings',
+  };
+  async function loadActivity(reset) {
+    if (acts.loading) return;
+    if (reset) { acts.rows = []; acts.more = false; acts.error = ''; }
+    acts.loading = true; renderActivity();
+    try {
+      var r = await admin('activity', { offset: acts.rows.length, business_id: acts.biz || undefined });
+      var seen = {};
+      acts.rows = acts.rows.concat(r.rows || []).filter(function (x) { if (seen[x.id]) return false; seen[x.id] = 1; return true; });
+      acts.more = !!r.more;
+    } catch (err) {
+      acts.error = /Unknown action/.test(err.message) ? 'Deploy the updated "admin" Edge Function to see admin activity.' : err.message;
+    }
+    acts.loading = false; renderActivity();
+  }
+  function renderActivity() {
+    var cols = 'grid-template-columns:150px 170px 150px 1.1fr 1.6fr;min-width:760px';
+    var head = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap"><h2 style="margin:0">Activity' + (acts.biz ? ' · ' + esc(acts.bizName) : '') + '</h2>' +
+      (acts.biz ? '<button class="btn small" data-act-all>Show all businesses</button>' : '') + '</div>' +
+      '<p class="note" style="margin:0">Every change made in this admin panel: who made it and when. Passwords are never recorded. Changes made before this was added are not listed.</p>';
+    if (acts.error) { $('actCard').innerHTML = head + '<div class="msg err">' + esc(acts.error) + '</div>'; return; }
+    if (!acts.rows.length) { $('actCard').innerHTML = head + '<p class="note">' + (acts.loading ? 'Loading…' : 'No admin activity yet.') + '</p>'; return; }
+    $('actCard').innerHTML = head +
+      '<div class="table" style="overflow-x:auto"><div class="thead" style="' + cols + '"><span>When</span><span>Who</span><span>What</span><span>Business</span><span>Details</span></div>' +
+      acts.rows.map(function (x) {
+        var live = x.business_id && data.some(function (b) { return b.id === x.business_id; });
+        var biz = x.business_name ? (live ? '<a href="#" data-act-biz="' + esc(x.business_id) + '">' + esc(x.business_name) + '</a>' : esc(x.business_name)) : '—';
+        return '<div class="row" style="' + cols + ';cursor:default"><span class="s" title="' + esc(dayTime(x.created_at)) + '">' + esc(dayTime(x.created_at)) + '</span>' +
+          '<span class="s">' + esc(x.admin_email || '—') + '</span><span class="n">' + esc(ACT_LABEL[x.action] || x.action) + '</span>' +
+          '<span>' + biz + '</span><span class="s" style="white-space:normal">' + esc(x.detail || '') + '</span></div>';
+      }).join('') + '</div>' +
+      (acts.more ? '<div><button class="btn small" data-act-more' + (acts.loading ? ' disabled' : '') + '>' + (acts.loading ? 'Loading…' : 'Show more') + '</button></div>' : '');
+  }
+
   // ---- Export all businesses (opens in Excel) ----
   function exportCsv() {
     var cell = function (v) { var t = String(v == null ? '' : v); return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
@@ -836,8 +887,9 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
 
   // ---- Tabs, settings, wiring ----
   function tab(which) {
-    $('tabBiz').setAttribute('aria-selected', which === 'biz'); $('tabPay').setAttribute('aria-selected', which === 'pay'); $('tabRev').setAttribute('aria-selected', which === 'rev');
-    show('viewBiz', which === 'biz'); show('viewPay', which === 'pay'); show('viewRev', which === 'rev');
+    $('tabBiz').setAttribute('aria-selected', which === 'biz'); $('tabPay').setAttribute('aria-selected', which === 'pay'); $('tabRev').setAttribute('aria-selected', which === 'rev'); $('tabAct').setAttribute('aria-selected', which === 'act');
+    show('viewBiz', which === 'biz'); show('viewPay', which === 'pay'); show('viewRev', which === 'rev'); show('viewAct', which === 'act');
+    if (which === 'act') loadActivity(true);
     if (which === 'pay') fillSettings();
     if (which === 'rev') renderRevenue();
   }
@@ -865,6 +917,13 @@ dl.info dt { color: var(--soft) } dl.info dd { margin: 0; font-weight: 600; over
   $('tabBiz').onclick = function () { tab('biz'); };
   $('tabPay').onclick = function () { tab('pay'); };
   $('tabRev').onclick = function () { tab('rev'); };
+  $('tabAct').onclick = function () { acts.biz = null; acts.bizName = ''; tab('act'); };
+  $('actCard').addEventListener('click', function (e) {
+    if (e.target.closest('[data-act-more]')) loadActivity(false);
+    if (e.target.closest('[data-act-all]')) { acts.biz = null; acts.bizName = ''; loadActivity(true); }
+    var open = e.target.closest('[data-act-biz]');
+    if (open) { e.preventDefault(); ui.selected = open.getAttribute('data-act-biz'); ui.panel = null; ui.share = null; tab('biz'); renderList(); renderDetail(); $('detail').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+  });
   $('setForm').addEventListener('input', preview);
   $('setForm').onsubmit = async function (e) {
     e.preventDefault();
