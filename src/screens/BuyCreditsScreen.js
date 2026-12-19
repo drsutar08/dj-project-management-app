@@ -8,7 +8,7 @@ import { openWhatsApp } from '../share';
 import { upiLink } from '../upi';
 import { appInfo, checkOnlinePayment, myPurchases, readSession, refreshAccount, startOnlinePayment, useCredits } from '../saas';
 import { useStore } from '../store';
-import { sharePdf } from '../share';
+import { pdfFileName, sharePdf } from '../share';
 import { creditReceiptHTML, receiptNumber } from '../creditReceipt';
 
 const POLL_MS = 4000;
@@ -159,7 +159,7 @@ export default function BuyCreditsScreen() {
                     <T weight="700">{inr(Number(p.amount_paise) / 100) + ' · ' + p.credits + ' credits'}</T>
                     <T muted size={12}>{new Date(p.paid_at || p.created_at).toLocaleDateString() + ' · ' + receiptNumber(p)}</T>
                   </View>
-                  <Btn variant="secondary" title="Receipt" onPress={() => sharePdf(creditReceiptHTML(p, settings, info), 'Share receipt')} style={{ flex: 0, paddingHorizontal: 14 }} />
+                  <Btn variant="secondary" title="Receipt" onPress={() => sharePdf(creditReceiptHTML(p, settings, info), 'Share receipt', pdfFileName(receiptNumber(p), settings.name, new Date(p.paid_at || p.created_at).toISOString().slice(0, 10)))} style={{ flex: 0, paddingHorizontal: 14 }} />
                 </View>
               ))}
             </Card>

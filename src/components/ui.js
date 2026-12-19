@@ -330,6 +330,11 @@ export function Chips({ options, value, onChange, multi, scroll }) {
       >
         {multi && on ? <Icon name="checkmark" size={15} color={c.accent} /> : null}
         <T weight="700" size={13} color={on ? (multi ? c.fg : c.bg) : c.muted}>{o.label}</T>
+        {o.count != null ? (
+          <View style={{ minWidth: 20, paddingHorizontal: 6, paddingVertical: 1, borderRadius: 99, alignItems: 'center', backgroundColor: on ? c.accent : c.plumBg }}>
+            <T weight="800" size={11.5} color={on ? '#fff' : c.accent} style={{ fontVariant: ['tabular-nums'] }}>{String(o.count)}</T>
+          </View>
+        ) : null}
       </Pressable>
     );
   });

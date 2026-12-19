@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, Pressable } from 'react-native';
 import { Screen, Btn, BtnRow, Empty, T, Icon } from '../components/ui';
 import QrCode from '../components/QrCode';
 import { MetaRow, Paper, ReceiptHead, SectionTitle, Signatures } from '../components/ReceiptParts';
-import { printHtml, sharePdf, shareText } from '../share';
+import { pdfFileName, printHtml, sharePdf, shareText } from '../share';
 import { showUpi, upiLink } from '../upi';
 import { useStore } from '../store';
 import { billHTML, billText, billPalette, DOC } from '../bill';
@@ -168,7 +168,7 @@ export default function BillScreen({ navigation, route }) {
   if (!p) return <Screen><Empty title="Bill not found" /></Screen>;
 
   const html = () => billHTML(p, settings, ledger);
-  const onPdf = async () => { setBusy(true); await sharePdf(html()); setBusy(false); };
+  const onPdf = async () => { setBusy(true); await sharePdf(html(), 'Share bill', pdfFileName(p.status === 'final' ? p.billNo || p.serial : p.serial, p.customerName, p.bookingDate, settings)); setBusy(false); };
 
   return (
     <Screen>

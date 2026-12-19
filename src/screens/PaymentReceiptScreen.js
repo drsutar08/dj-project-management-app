@@ -4,7 +4,7 @@ import { Screen, Btn, BtnRow, Empty, Icon, T, WhatsAppBtn } from '../components/
 import { MetaRow, Paper, ReceiptHead, SectionTitle, Signatures } from '../components/ReceiptParts';
 import { useStore } from '../store';
 import { billPalette, DOC, paymentHTML, paymentList, paymentText } from '../bill';
-import { printHtml, sharePdf, shareText, openWhatsApp } from '../share';
+import { pdfFileName, printHtml, sharePdf, shareText, openWhatsApp } from '../share';
 import { dmy, inr, n, projMoney } from '../utils';
 
 // A small receipt for one payment (the advance, or any later payment).
@@ -74,7 +74,7 @@ export default function PaymentReceiptScreen({ navigation, route }) {
           <Signatures settings={settings} customerName={p.customerName} D={D} />
         </View>
       </Paper>
-      <Btn title={busy ? 'Making PDF…' : 'Share receipt as PDF'} disabled={busy} onPress={async () => { setBusy(true); await sharePdf(html(), 'Share receipt'); setBusy(false); }} />
+      <Btn title={busy ? 'Making PDF…' : 'Share receipt as PDF'} disabled={busy} onPress={async () => { setBusy(true); await sharePdf(html(), 'Share receipt', pdfFileName(pay.no, p.customerName, p.bookingDate, settings)); setBusy(false); }} />
       {p.mobile ? <WhatsAppBtn title={'Send to ' + (p.customerName || 'customer')} onPress={() => openWhatsApp(p.mobile, text())} /> : null}
       <BtnRow>
         <Btn variant="secondary" title="Print" onPress={() => printHtml(html())} />

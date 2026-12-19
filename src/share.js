@@ -2,13 +2,14 @@
 // payment receipts, bookings and staff duty.
 import { Linking, Platform, Share } from 'react-native';
 import * as Print from 'expo-print';
+import * as FileSystem from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { toast } from './components/ui';
-import { dayName, dmy, inr, projMoney } from './utils';
+import { dayName, dmy, inr, projMoney, serialPrefix } from './utils';
 
 // Web: print only the document. expo-print's web version prints the whole app window,
 // so the HTML goes into an off-screen frame at the A4 printable width and that frame is printed.
-export function printOnWeb(html) {
+export function printOnWeb(html, fileName) {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   Object.assign(frame.style, { position: 'fixed', left: '-10000px', top: '0', width: '748px', height: '1123px', border: '0' });
@@ -17,20 +18,42 @@ export function printOnWeb(html) {
   doc.open();
   doc.write(html);
   doc.close();
+  // The browser's "Save as PDF" suggests the page title as the file name.
+  const oldTitle = document.title;
+  if (fileName) { doc.title = fileName.replace(/\.pdf$/i, ''); document.title = doc.title; }
   setTimeout(() => {
     frame.contentWindow.focus();
     frame.contentWindow.print();
-    setTimeout(() => frame.remove(), 1000);
+    setTimeout(() => { frame.remove(); document.title = oldTitle; }, 1000);
   }, 400);
 }
 
-export async function sharePdf(html, title = 'Share bill') {
+// Shared PDF file name: Prefix-ReceiptNo-CustomerName-DateOfBooking.pdf, e.g. RM-DJ-112-1-Ramesh_Sahu-19-12-2026.pdf
+// A number that starts with a digit (an older booking) gets the prefix from Settings; one that already has a prefix is kept as it is.
+export function pdfFileName(no, name, date, settings) {
+  const clean = (x) => String(x || '').trim().replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, '_');
+  no = String(no || '').trim();
+  if (settings && /^\d/.test(no)) no = serialPrefix(settings) + '-' + no;
+  const d = String(date || '').split('-');
+  const day = d.length === 3 ? [d[2].padStart(2, '0'), d[1].padStart(2, '0'), d[0]].join('-') : clean(date);
+  return [clean(no), clean(name), day].filter(Boolean).join('-') + '.pdf';
+}
+
+export async function sharePdf(html, title = 'Share bill', fileName) {
   if (Platform.OS === 'web') {
     toast('Choose “Save as PDF” in the print window');
-    return printOnWeb(html);
+    return printOnWeb(html, fileName);
   }
   try {
-    const { uri } = await Print.printToFileAsync({ html });
+    let { uri } = await Print.printToFileAsync({ html });
+    if (fileName && FileSystem.cacheDirectory) {
+      const dest = FileSystem.cacheDirectory + fileName;
+      try {
+        await FileSystem.deleteAsync(dest, { idempotent: true });
+        await FileSystem.moveAsync({ from: uri, to: dest });
+        uri = dest;
+      } catch (e) {} // keep the generated name if renaming fails
+    }
     if (await Sharing.isAvailableAsync()) {
       await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: title, UTI: 'com.adobe.pdf' });
     } else toast('Sharing isn’t available on this phone.');
